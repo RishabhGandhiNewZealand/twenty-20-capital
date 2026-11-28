@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getCachedTradeData } from '@/lib/trade-data-cache'
+import { getPublicPortfolioTrades } from '@/lib/trade-data-cache'
 import yahooFinance from '@/lib/yahoo-finance'
 import { FALLBACK_USD_TO_NZD_RATE } from '@/lib/constants'
 import { CASH_NAME, CASH_SYMBOL, calculateCashBalanceNZD } from '@/lib/portfolio-cash'
@@ -54,8 +54,7 @@ interface Holding {
 
 export async function GET() {
   try {
-    const adminUserId = process.env.ADMIN_USER_ID || ''
-    const trades = await getCachedTradeData(adminUserId)
+    const trades = await getPublicPortfolioTrades()
 
     if (!trades || trades.length === 0) {
       return NextResponse.json({ error: 'No trades found' }, { status: 404 })
@@ -92,8 +91,7 @@ export async function GET() {
     const symbols = Array.from(holdingsMap.keys())
     const quotePromises = symbols.map(async symbol => {
       try {
-        const ySymbol = symbol === 'MFT' ? 'MFT.NZ' : symbol
-        const quote = await yahooFinance.quote(ySymbol)
+        const quote = await yahooFinance.quote(symbol)
         return { symbol, price: quote.regularMarketPrice || 0 }
       } catch (e) {
         console.error(`Failed to fetch price for ${symbol}`, e)

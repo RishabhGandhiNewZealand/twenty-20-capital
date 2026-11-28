@@ -1,13 +1,12 @@
 import { PortfolioHolding, ExitedPosition } from '@/types/portfolio'
 import { calculatePortfolioData } from './portfolio'
 import { logger } from './logger'
-import { getCachedTradeData } from './trade-data-cache'
+import { getCachedTradeData, getPublicPortfolioTrades } from './trade-data-cache'
 
 // This function can only be used server-side
 export async function generatePortfolioData(): Promise<{ holdings: PortfolioHolding[], exitedPositions: ExitedPosition[] }> {
   try {
-    const adminUserId = process.env.ADMIN_USER_ID || ''
-    const trades = await getCachedTradeData(adminUserId)
+    const trades = await getPublicPortfolioTrades()
     
     if (!trades || trades.length === 0) {
       logger.warn('No trade data found in database')

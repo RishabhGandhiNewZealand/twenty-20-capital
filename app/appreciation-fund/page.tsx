@@ -219,7 +219,7 @@ export default function HomePage() {
       <div className="max-w-7xl mx-auto px-4 py-4 sm:py-8">
         <div className="mb-8">
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Portfolio</h1>
-          <p className="text-gray-500 mt-2">Personal Portfolio Tracker</p>
+          <p className="text-gray-500 mt-2">This public track record covers selected investments. Annualised returns use 1 September 2023 as the inception date.</p>
         </div>
 
         <div className="mb-6 sm:mb-8">

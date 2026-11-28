@@ -6,12 +6,12 @@
  */
 
 import cacheManager, { CacheKey, CacheEvent } from './cache-manager'
-import { getCachedTradeData } from './trade-data-cache'
+import { getPublicPortfolioTrades } from './trade-data-cache'
 import { calculateDailyReturns } from './portfolioCalculations'
 import yahooFinance from './yahoo-finance'
 import { logger } from './logger'
 import { FALLBACK_USD_TO_NZD_RATE } from './constants'
-import { generatePortfolioData } from './portfolioServerData'
+import { calculatePortfolioData } from './portfolio'
 import { TradeRecord } from '@/types/portfolio'
 import { revalidateTag } from 'next/cache'
 import { CACHE_TAGS } from '@/lib/cache-config'
@@ -66,18 +66,12 @@ async function getHistoricalPrices(
     cacheKey,
     async () => {
       try {
-        // Map ticker symbols for Yahoo Finance
-        let yfinanceTicker = ticker
-        if (ticker === 'MFT') {
-          yfinanceTicker = 'MFT.NZ'
-        }
-
         logger.debug(
-          `Fetching history for ${yfinanceTicker} from ${startDate.toISOString()} to ${endDate.toISOString()}`
+          `Fetching history for ${ticker} from ${startDate.toISOString()} to ${endDate.toISOString()}`
         )
 
         const result = await yahooFinance.chart(
-          yfinanceTicker,
+          ticker,
           {
             period1: startDate,
             period2: endDate,
@@ -88,7 +82,7 @@ async function getHistoricalPrices(
 
         const priceMap = new Map<string, number>()
         if (result && result.quotes) {
-          logger.debug(`Got ${result.quotes.length} quotes for ${yfinanceTicker}`)
+          logger.debug(`Got ${result.quotes.length} quotes for ${ticker}`)
           result.quotes.forEach((quote: any) => {
             const price =
               ticker === 'VT' ? (quote.adjclose ?? quote.adjClose ?? quote.close) : quote.close
@@ -287,8 +281,7 @@ async function calculateSP500Benchmark(
 async function calculatePortfolioHistory(): Promise<DailyPortfolioData[]> {
   try {
     // Fetch cached trade data - ADMIN ONLY
-    const adminUserId = process.env.ADMIN_USER_ID || ''
-    const trades = await getCachedTradeData(adminUserId)
+    const trades = await getPublicPortfolioTrades()
 
     if (!trades || trades.length === 0) {
       logger.warn('No trade data found for portfolio history')
@@ -383,12 +376,7 @@ export async function getCachedPortfolioHistory(): Promise<DailyPortfolioData[]>
  */
 async function getCurrentPrice(ticker: string): Promise<number> {
   try {
-    let yfinanceTicker = ticker
-    if (ticker === 'MFT') {
-      yfinanceTicker = 'MFT.NZ'
-    }
-
-    const quote = await yahooFinance.quote(yfinanceTicker)
+    const quote = await yahooFinance.quote(ticker)
     return (quote as any).regularMarketPrice || 0
   } catch (error) {
     logger.error(`Error fetching current price for ${ticker}:`, error)
@@ -410,12 +398,8 @@ async function getCurrentUSDNZDRate(): Promise<number> {
 }
 
 async function calculateCurrentPortfolioData(): Promise<PortfolioCurrentData> {
-  const adminUserId = process.env.ADMIN_USER_ID || ''
-  const [{ holdings, exitedPositions }, exchangeRate, trades] = await Promise.all([
-    generatePortfolioData(),
-    getCurrentUSDNZDRate(),
-    getCachedTradeData(adminUserId),
-  ])
+  const [exchangeRate, trades] = await Promise.all([getCurrentUSDNZDRate(), getPublicPortfolioTrades()])
+  const { holdings, exitedPositions } = calculatePortfolioData(trades)
   const tickers = holdings.map(h => h.symbol)
 
   logger.info(`Fetching current prices for ${tickers.length} tickers in parallel...`)

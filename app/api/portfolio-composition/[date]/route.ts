@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getCachedTradeData } from '@/lib/trade-data-cache'
+import { getPublicPortfolioTrades } from '@/lib/trade-data-cache'
 import yahooFinance from '@/lib/yahoo-finance'
 import { logger } from '@/lib/logger'
 import { FALLBACK_USD_TO_NZD_RATE } from '@/lib/constants'
@@ -23,9 +23,9 @@ interface HoldingAtDate {
 // Cache for composition data
 const compositionCache = new Map<string, HoldingAtDate[]>()
 
-export async function GET(request: Request, { params }: { params: { date: string } }) {
+export async function GET(request: Request, { params }: { params: Promise<{ date: string }> }) {
   try {
-    const targetDate = params.date
+    const { date: targetDate } = await params
 
     // Check cache first
     if (compositionCache.has(targetDate)) {
@@ -37,7 +37,7 @@ export async function GET(request: Request, { params }: { params: { date: string
     }
 
     // Fetch cached trade data from database
-    const trades = await getCachedTradeData()
+    const trades = await getPublicPortfolioTrades()
 
     // If no trades found, return empty response
     if (!trades || trades.length === 0) {
@@ -100,12 +100,7 @@ export async function GET(request: Request, { params }: { params: { date: string
 
     const pricePromises = tickers.map(async ticker => {
       try {
-        let yfinanceTicker = ticker
-        if (ticker === 'MFT') {
-          yfinanceTicker = 'MFT.NZ'
-        }
-
-        const quotes = await yahooFinance.historical(yfinanceTicker, {
+        const quotes = await yahooFinance.historical(ticker, {
           period1: startDate,
           period2: targetDateObj,
           interval: '1d',

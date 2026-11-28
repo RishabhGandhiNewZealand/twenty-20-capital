@@ -1,92 +1,26 @@
 "use client"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { TrendingUp, TrendingDown } from "lucide-react"
-import { useAnonymization } from "@/contexts/AnonymizationContext"
+import { TrendingUp } from "lucide-react"
 import { CompanyLogo } from "@/components/company-logo"
 import { PortfolioChart } from "@/components/portfolio-chart"
 import { PortfolioHorizontalBarChart } from "@/components/portfolio-horizontal-bar-chart"
-import { useEffect, useState } from "react"
-import { formatCurrency, formatPercentage } from "@/lib/financial-calculations"
-import { calculateCAGRFromTotalReturn, calculateTimeWeightedReturn } from "@/lib/financial-calculations"
-import { getYearsSinceInception } from "@/lib/constants"
-
-// Manual data removed in favor of API fetching based on customDate
-
-
+import { useReportFigures } from "@/hooks/use-report-figures"
 
 export default function Review2025Page() {
-    const { isAnonymized } = useAnonymization()
-    const [portfolioStats, setPortfolioStats] = useState<any[]>([])
-    const [loading, setLoading] = useState(true)
-
+    const getFigures = useReportFigures()
+    const figures = getFigures('2025')
     const yearStats = [
-        { label: "Portfolio Return", value: "+7.56% vs S&P", icon: TrendingUp, positive: true },
-        { label: "Outperformance", value: "+7.56%", icon: TrendingUp, positive: true },
+        { label: "Portfolio Time-Weighted Return", value: figures.performance, icon: TrendingUp },
+        { label: "VT Total World Return (NZD)", value: figures.benchmark, icon: TrendingUp },
     ]
-
-    useEffect(() => {
-        const fetchPortfolioHistory = async () => {
-            try {
-                const response = await fetch('/api/portfolio-history')
-                if (response.ok) {
-                    const data = await response.json()
-
-                    if (data.history && data.history.length > 0) {
-                        const latestHistory = data.history[data.history.length - 1]
-                        const formattedValue = formatCurrency(latestHistory.portfolioValue)
-
-                        const yearsSinceInception = getYearsSinceInception()
-                        const portfolioTWR = calculateTimeWeightedReturn(data.history)
-                        const portfolioCAGR = calculateCAGRFromTotalReturn(portfolioTWR, yearsSinceInception)
-
-                        const sp500History = data.history.map((h: any) => ({
-                            date: h.date,
-                            portfolioValue: h.sp500Value,
-                            costBasis: h.costBasis
-                        }))
-                        const sp500TWR = calculateTimeWeightedReturn(sp500History)
-                        const sp500CAGR = calculateCAGRFromTotalReturn(sp500TWR, yearsSinceInception)
-
-                        setPortfolioStats([
-                            {
-                                title: "Portfolio Value (NZD)",
-                                value: isAnonymized ? "NZ$***" : formattedValue,
-                                subtitle: "Current portfolio value",
-                                icon: TrendingUp,
-                            },
-                            {
-                                title: "Portfolio Yearly CAGR",
-                                value: formatPercentage(portfolioCAGR),
-                                description: "Total Value Returns since inception",
-                                icon: TrendingUp,
-                            },
-                            {
-                                title: "VT Yearly CAGR",
-                                value: formatPercentage(sp500CAGR),
-                                description: "VT Total World return since inception (NZD)",
-                                icon: TrendingUp,
-                            },
-                        ])
-                    }
-                }
-            } catch (error) {
-                console.error("Failed to fetch portfolio data", error)
-            } finally {
-                setLoading(false)
-            }
-        }
-
-        fetchPortfolioHistory()
-    }, [isAnonymized])
-
 
     return (
         <div className="min-h-screen bg-gray-50">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
                 <div className="mb-8">
                     <h1 className="text-3xl font-bold text-gray-900 mb-2">Portfolio Review: 2025</h1>
-                    <p className="text-gray-600">Summary of 2025 performance and activities.</p>
+                    <p className="text-gray-600">2025 performance and activities for the investments in the public portfolio.</p>
                 </div>
 
                 {/* Year Overview Stats */}
@@ -97,10 +31,10 @@ export default function Review2025Page() {
                             <Card key={stat.label} className="border-emerald-100">
                                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                                     <CardTitle className="text-sm font-medium text-gray-600">{stat.label}</CardTitle>
-                                    <Icon className={`h-4 w-4 ${stat.positive ? "text-emerald-600" : "text-red-600"}`} />
+                                    <Icon className={`h-4 w-4 ${!stat.value.startsWith("-") ? "text-emerald-600" : "text-red-600"}`} />
                                 </CardHeader>
                                 <CardContent>
-                                    <div className={`text-2xl font-bold ${stat.positive ? "text-emerald-600" : "text-red-600"}`}>
+                                    <div className={`text-2xl font-bold ${!stat.value.startsWith("-") ? "text-emerald-600" : "text-red-600"}`}>
                                         {stat.value}
                                     </div>
                                 </CardContent>
@@ -119,7 +53,7 @@ export default function Review2025Page() {
                             <div className="prose text-gray-700 max-w-none">
                                 <p>2025 was the second complete calendar year for my portfolio. This is a summary of the performance and activities of my portfolio. I also review some of the rationale behind my investments for maximum transparency.</p>
                                 <h3 className="font-bold text-lg mt-4 mb-2">Goal:</h3>
-                                <p>Avoid permanent capital loss and achieve a +5% return on the index for the next 40+ years. The primary comparison point will be the S&P 500. I will be comparing them on a time-weighted return. I again added roughly $20000 NZD this year into the portfolio and plan to maintain at least this level of contribution next year. This represents most of my savings and Net Worth.</p>
+                                <p>Avoid permanent capital loss and achieve a +5% return on the index for the next 40+ years. The primary comparison point will be the S&P 500. I will be comparing them on a time-weighted return. I plan to continue contributing most of my savings each year.</p>
                             </div>
                         </CardContent>
                     </Card>
@@ -228,7 +162,7 @@ export default function Review2025Page() {
                             <div className="prose text-gray-700 max-w-none space-y-6">
                                 <div>
                                     <h3 className="font-bold text-xl mb-4">Portfolio Growth and Allocation</h3>
-                                    <p>At the beginning of the year, my portfolio consisted of eleven companies. By year-end, I had expanded to twelve holdings. This number is expected to rise significantly in early 2026 as I implement a new investment philosophy focused on diversification and optionality. Below is a summary of my portfolio allocation at the start versus the end of the year.</p>
+                                    <p>At the beginning of the year, my portfolio consisted of ten companies. By year-end, I had expanded to twelve holdings. This number is expected to rise significantly in early 2026 as I implement a new investment philosophy focused on diversification and optionality. Below is a summary of my portfolio allocation at the start versus the end of the year.</p>
                                 </div>
 
                                 {/* Start of Year Chart */}
@@ -254,20 +188,19 @@ export default function Review2025Page() {
 
                                 <div>
                                     <h3 className="font-bold text-xl mb-4">Performance and Key Contributors</h3>
-                                    <p>This year, the portfolio delivered excellent results, outperforming the S&P 500 by 7.56%. The majority of gains were driven by three positions: <CompanyLogo symbol="GOOGL" name="Google" /> Google, <CompanyLogo symbol="ASML" name="ASML" /> ASML, and <CompanyLogo symbol="META" name="Meta" /> Meta. After the April tariff scare, performance aligned with the index but ultimately finished stronger. Google was the standout performer, benefiting from resilience and optionality as market concerns faded. Typically, a few positions drive annual performance, and increasing the number of holdings enhances the odds of capturing these standout results.</p>
+                                    <p>Three contributors to performance were <CompanyLogo symbol="GOOGL" name="Google" /> Google, <CompanyLogo symbol="ASML" name="ASML" /> ASML, and <CompanyLogo symbol="META" name="Meta" /> Meta. Google was the standout performer, benefiting from resilience and optionality as market concerns faded. Typically, a few positions drive annual performance, and increasing the number of holdings enhances the odds of capturing these standout results.</p>
                                 </div>
 
                                 {/* Performance Chart with locked 2025 range */}
                                 <div className="my-8">
                                     <PortfolioChart
-                                        portfolioStats={portfolioStats}
                                         initialPeriod="CUSTOM"
-                                        initialStartDate={new Date("2025-01-01")}
+                                        initialStartDate={new Date("2024-12-31")}
                                         initialEndDate={new Date("2025-12-31")}
                                         locked={true}
                                     />
                                     <p className="mt-2 text-xs text-gray-500">
-                                        The chart and risk metrics are restated against the current VT Total World benchmark. References to S&amp;P 500 outperformance in this archived review reflect the benchmark used when the review was published.
+                                        The chart compares the public portfolio with VT Total World in NZD, starting at the previous year-end close.
                                     </p>
                                 </div>
 
@@ -278,7 +211,7 @@ export default function Review2025Page() {
 
                                 <div>
                                     <h3 className="font-bold text-xl mb-4">Currency Exposure and Asset Shifts</h3>
-                                    <p>A significant change in my strategy this year involved reducing exposure to NZD-denominated assets. Given my KiwiSaver, savings, and primary income stream are already in NZD, it makes sense to avoid holding additional NZD assets. By investing in USD assets with diversified incomes, I am unintentionally reducing currency risk, despite the portfolio’s value being influenced by USD/NZD fluctuations. Over the long term, this impact should be minimal. Consequently, I sold out of Mainfreight and reallocated those funds to the U.S. market. While I remain open to optional positions in other markets, they are unlikely to become core holdings.</p>
+                                    <p>A significant change in my strategy this year involved reducing exposure to NZD-denominated assets. Given my KiwiSaver, savings, and primary income stream are already in NZD, it makes sense to avoid holding additional NZD assets. By investing in USD assets with diversified incomes, I am unintentionally reducing currency risk, despite the portfolio’s value being influenced by USD/NZD fluctuations. Over the long term, this impact should be minimal. While I remain open to optional positions in other markets, they are unlikely to become core holdings.</p>
                                 </div>
                             </div>
                         </CardContent>

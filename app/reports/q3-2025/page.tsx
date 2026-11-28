@@ -6,14 +6,18 @@ import { getLogoUrl } from "@/lib/company-utils"
 import { useAnonymization } from "@/contexts/AnonymizationContext"
 import { maskCurrency, maskShares } from "@/lib/anonymization-utils"
 
+import { useReportFigures } from "@/hooks/use-report-figures"
+
 export default function Q3Report2025Page() {
   const { isAnonymized } = useAnonymization()
 
+  const getFigures = useReportFigures()
+  const figures = getFigures('2025-Q3')
   const quarterStats = [
-    { label: "Q3 Return", value: "+10%", icon: TrendingUp },
-    { label: "S&P 500 Return Unhedged", value: "+10%", icon: DollarSign },
-    { label: "Portfolio Value", value: 60100, icon: Target, isCurrency: true },
-    { label: "Portfolio Additions", value: 5000, icon: Plus, isCurrency: true },
+    { label: "Q3 Time-Weighted Return", value: figures.performance, icon: TrendingUp },
+    { label: "VT Total World Return (NZD)", value: figures.benchmark, icon: DollarSign },
+    { label: "Portfolio Value", value: figures.portfolioValue, icon: Target },
+    { label: "Inferred Contributions", value: figures.additions, icon: Plus },
   ]
 
   const rawHoldings = [
@@ -78,16 +82,6 @@ export default function Q3Report2025Page() {
       tier: "S",
     },
     {
-      symbol: "MFT",
-      name: "Mainfreight Limited",
-      return: "N/A",
-      shares: 67,
-      usdValue: 2470,
-      nzdValue: 4214, 
-      stockCurrency: "NZD",
-      tier: "A",
-    },
-    {
       symbol: "MA",
       name: "Mastercard Inc",
       return: "N/A",
@@ -145,7 +139,7 @@ export default function Q3Report2025Page() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Q3 2025 Report</h1>
-          <p className="text-gray-600">Portfolio Performance</p>
+          <p className="text-gray-600">Time-weighted returns in NZD for the published investments</p>
         </div>
 
         {/* Quarter Stats */}
@@ -160,7 +154,7 @@ export default function Q3Report2025Page() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold text-gray-900">
-                    {stat.isCurrency ? maskCurrency(stat.value, isAnonymized, 'NZD') : stat.value}
+                    {stat.value}
                   </div>
                 </CardContent>
               </Card>
@@ -287,7 +281,7 @@ export default function Q3Report2025Page() {
             <CardContent>
               <div className="text-gray-700 space-y-4">
                 <p>
-                  <strong>Goal:</strong> Avoid permanent capital loss and achieve a +5% return on the index for the next 40+ years. The primary comparison point will be the S&P 500 on an unhedged basis. I will be comparing them on a money-weighted return basis, this will account for inflows of capital into the portfolio. I added roughly {maskCurrency(5000, isAnonymized, 'NZD')} this quarter into the portfolio and plan to maintain or exceed this level of contribution next quarter.
+                  <strong>Goal:</strong> Avoid permanent capital loss and achieve a +5% return on the index for the next 40+ years. I plan to keep adding capital next quarter.
                 </p>
               </div>
             </CardContent>
@@ -315,7 +309,7 @@ export default function Q3Report2025Page() {
             <CardContent>
               <div className="text-gray-700 space-y-4">
                 <p>
-                  The overall approach to portfolio construction has largely stayed consistent this quarter. Building on the previous quarter’s efforts, I continued to focus on reducing risk correlation among my holdings. As part of this, I shifted the portfolio away from a heavy US tech emphasis, introducing greater exposure to newer sectors and international markets. While I recognise that this broader diversification may temper returns in the short term, it was necessary given that the portfolio was previously around 80% concentrated in US assets. Looking ahead, a long-term target of approximately 60% US exposure feels appropriate, though I’m not fixated on precise allocation percentages, as there’s no exact formula here.
+                  The overall approach to portfolio construction has largely stayed consistent this quarter. Building on the previous quarter’s efforts, I continued to focus on reducing risk correlation among my holdings. As part of this, I shifted the portfolio away from a heavy US tech emphasis, introducing greater exposure to newer sectors and international markets. While I recognise that this broader diversification may temper returns in the short term, it was necessary given that the portfolio was previously concentrated in US assets. Looking ahead, a long-term target of approximately 60% US exposure feels appropriate, though I’m not fixated on precise allocation percentages, as there’s no exact formula here.
                 </p>
               </div>
             </CardContent>
@@ -329,7 +323,7 @@ export default function Q3Report2025Page() {
             <CardContent>
               <div className="text-gray-700 space-y-4">
                 <p>
-                  This quarter, the portfolio delivered solid results, posting a return of approximately 10%—closely tracking the performance of the index. The market demonstrated resilience, staging a strong rebound in the aftermath of tariff concerns. Despite persistent and escalating geopolitical uncertainty, investor sentiment remained largely undisturbed, contributing to rising valuations and profitability. Reflecting these conditions, I maintained an active approach: I increased my allocation to two existing positions, initiated three new ones, and fully exited another. Notably, several of these acquisitions were strategic moves to diversify beyond US tech and boost my exposure to international markets.
+                  The market demonstrated resilience, staging a strong rebound in the aftermath of tariff concerns. Despite persistent and escalating geopolitical uncertainty, investor sentiment remained largely undisturbed, contributing to rising valuations and profitability. Reflecting these conditions, I maintained an active approach: I increased my allocation to two existing positions, initiated three new ones, and fully exited another. Notably, several of these acquisitions were strategic moves to diversify beyond US tech and boost my exposure to international markets.
                 </p>
               </div>
             </CardContent>
@@ -598,29 +592,6 @@ export default function Q3Report2025Page() {
                   </div>
                 </div>
 
-                <div className="border-l-4 border-yellow-200 pl-4">
-                  <div className="flex items-center mb-2">
-                    <img 
-                      src={getLogoUrl('MFT')} 
-                      alt="MFT logo"
-                      className="w-6 h-6 rounded mr-3"
-                      onError={(e) => {
-                        const target = e.target as HTMLImageElement;
-                        target.style.display = 'none';
-                      }}
-                    />
-                    <h3 className="font-bold text-gray-900">Mainfreight (MFT: NZE) (A tier)</h3>
-                  </div>
-                  <p className="text-gray-700 mb-2">
-                    Mainfreight’s last quarter was uneventful, with shares down a little bit as New Zealand’s economy lagged. Despite this, the company continues to invest and expand its market share. I’ve held MFT for over two years with no gains, which has limited my portfolio’s growth, but I remain confident in its long-term prospects.
-                  </p>
-                  <div className="mt-3 p-3 bg-gray-50 rounded">
-                    <p><strong>Intrinsic value:</strong> $95 NZD</p>
-                    <p><strong>Cost Basis:</strong> $64.20 NZD</p>
-                    <p><strong>Final Position:</strong> {maskShares(67, isAnonymized)} shares</p>
-                    <p><strong>Price@30/06/2025:</strong> 62.9 NZD</p>
-                  </div>
-                </div>
 
                 <div className="border-l-4 border-yellow-200 pl-4">
                   <div className="flex items-center mb-2">

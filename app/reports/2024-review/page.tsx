@@ -6,13 +6,17 @@ import { useAnonymization } from "@/contexts/AnonymizationContext"
 import { maskShares } from "@/lib/anonymization-utils"
 import { getLogoUrl } from "@/lib/company-utils"
 
+import { useReportFigures } from "@/hooks/use-report-figures"
+import { PortfolioHorizontalBarChart } from "@/components/portfolio-horizontal-bar-chart"
+
 export default function Review2024Page() {
   const { isAnonymized } = useAnonymization()
-  // getLogoUrl imported from lib/company-utils
+  const getFigures = useReportFigures()
+  const figures = getFigures('2024')
 
   const yearStats = [
-    { label: "Portfolio Return", value: "+16.6%", icon: TrendingUp, positive: true },
-    { label: "S&P 500 Return", value: "+20.8%", icon: TrendingUp, positive: true },
+    { label: "Portfolio Time-Weighted Return", value: figures.performance, icon: TrendingUp, positive: !figures.performance.startsWith("-") },
+    { label: "VT Total World Return (NZD)", value: figures.benchmark, icon: TrendingUp, positive: !figures.benchmark.startsWith("-") },
   ]
 
   const watchlist = [
@@ -80,87 +84,18 @@ export default function Review2024Page() {
             </CardHeader>
             <CardContent>
               <div className="prose text-gray-700">
-                <p>At the start of this year, I owned two companies in my portfolio, Canadian Pacific Kansas City Railway (CP: NYSE) and Mainfreight (MFT: NZE). I finished the year with a total of 11 holdings.</p>
+                <p>The public portfolio opened 2024 with Canadian Pacific Kansas City Railway (CP) and finished the year with ten holdings.</p>
                 
                 <p>All new capital was deployed on the NYSE and NASDAQ. The reason for this is that the USA still is the best capital market in the world and will likely continue to be so. It has a very wide moat, and the biggest business of the last 100 years originated there. This is because the availability of capital is by far the most abundant. The types of business I wish to invest in are all listed on these exchanges natively or through ADR's. While these businesses are listed on these exchanges their revenues and profits are diversified across the globe.</p>
                 
-                <p>The S&P 500 returned 20.8% on a money-weighted basis this year, while my portfolio returned 16.6%.</p>
-
-                <p>A few general thoughts on why I think the portfolio was fairly in line with the index. We did have some underperformance and that was largely contributed by holding Mainfreight as the largest holding in my portfolio for the majority of the year. This meant the performanace was largely tied to the performance of Mainfreight which had mediocore stock performance. Albeit the company did well fundamentally. The underperfomance was counteracted slightly by the NZ dollar getting significantly weaker against the US dollar. Falling from 0.63 to 0.56 through the year. Excluding Mainfreight and FX effects the perfomance of the portfolio was likely in the range of ~30%. </p>
-
-                <div className="my-6">
-                  <img 
-                    src="/PortfolioJan2024.jpg" 
-                    alt="Portfolio allocation Jan 2024"
-                    className="w-full rounded-lg border"
-                  />
-                  <p className="text-sm text-gray-600 mt-2 text-center italic">
-                    Figure 1: Portfolio allocation at the start of the year.
-                  </p>
-                </div>
-
-                <div className="my-6">
-                  <img 
-                    src="/PortfolioJan2025.jpg" 
-                    alt="Portfolio allocation Jan 2025"
-                    className="w-full rounded-lg border"
-                  />
-                  <p className="text-sm text-gray-600 mt-2 text-center italic">
-                    Figure 1: Portfolio allocation at the end of the year.
-                  </p>
-                </div>
+                <p>The charts show the public portfolio at the start and end of 2024. Returns are measured in NZD.</p>
+                <PortfolioHorizontalBarChart customDate="2024-01-01" hideControls />
+                <PortfolioHorizontalBarChart customDate="2024-12-31" hideControls />
               </div>
             </CardContent>
           </Card>
 
           {/* Individual Holdings */}
-          <Card className="border-blue-100">
-            <CardHeader>
-              <div className="flex items-center gap-4 mb-4">
-                  <img 
-                    src={getLogoUrl('MFT')} 
-                    alt="MFT logo"
-                    className="w-8 h-8 rounded flex-shrink-0"
-                    onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
-                />
-                <div className="flex-1 flex items-center">
-                  <CardTitle className="text-gray-900">Mainfreight (MFT: NZE)</CardTitle>
-                </div>
-                <div className="bg-blue-50 rounded-lg p-4 min-w-fit">
-                  <div className="grid grid-cols-4 gap-4 text-sm">
-                    <div>
-                      <div className="text-gray-600">Intrinsic Value</div>
-                      <div className="font-semibold">$85-90 NZD</div>
-                    </div>
-                    <div>
-                      <div className="text-gray-600">Cost Basis</div>
-                      <div className="font-semibold">$65.69 NZD</div>
-                    </div>
-                    <div>
-                      <div className="text-gray-600">Final Position</div>
-                      <div className="font-semibold">{maskShares(50, isAnonymized)} shares</div>
-                    </div>
-                    <div>
-                      <div className="text-gray-600">Price @31/12/2024</div>
-                      <div className="font-semibold">73.50 NZD</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="prose text-gray-700">
-                <p>Mainfreight is a freight forwarder, they sell space on trucks, ships, airplanes and warehouses to help a customer with their supply chain. I.e. Helping a wine maker with transporting grapes from the vineyard to the distillery and then to the distribution centre on the other side of globe. Supply chain logistics are a vital part of the world and are becoming more important as the world is globalised.</p>
-
-                <p>Looking ahead, Mainfreight's strategy is straightforward: leveraging its substantial profitable operations in New Zealand and Australia. These markets are expected to continue expanding, with Mainfreight increasing its market share through superior service and ongoing investments, such as the rail-integrated Moore Bank Facility in Sydney. It can then invest these profits into expanding in Asia, North America, and Europe. North American and European branches are expected to generate consistent profits within five years. They have recently opened a branch in India and plan to expand into Africa within the next decade. The company has a long-term vision and has successfully executed its strategy for 47 years. And as the network grows, they will increase market share from new and existing customers who can easily ship goods further. Working in the logistics industry, I know the power of this network effect and the efficiencies in operations that can be had with emerging technologies. Mainfreight also fosters a culture of internal promotion leads to high employee satisfaction. Moreover, management and the board regularly purchase the company stock with their own funds, this signal strong confidence in the company's prospects.</p>
-
-                <p>I started the year with a substantial position in Mainfreight on the NZX, initially valued at approximately {isAnonymized ? "***" : "5600"} NZD. This company has yielded a 9.27% return, including dividends, over the past year, while the NZX50 index increased by 11.03%. I still firmly believe that Mainfreight is the best public company in New Zealand, which is why it remains my sole NZX holding.</p>
-
-                <p>Although the stock's performance was somewhat underwhelming, the company's fundamental growth has been strong, and its strategic narrative remains intact. If management continues to strengthen the company's fundamentals, I will maintain my investment. However, I reduced my stake to about {isAnonymized ? "***" : "3600"} NZD, acknowledging that I had an emotional over concentration in the company. As my portfolio grows, I will add more to this company during dips.</p>
-              </div>
-            </CardContent>
-          </Card>
-
           <Card className="border-blue-100">
             <CardHeader>
               <div className="flex items-center gap-4 mb-4">
@@ -313,7 +248,7 @@ export default function Review2024Page() {
 
                 <p>The story for Meta is quite unique. Meta continues to expand its already massive user base with the launch of Threads, capturing market share from X. With 100 million daily active users on Threads, Meta is poised for further growth. The company's strong network effects and global population increase are expected to drive ~4% annual user growth over the next decade. As Meta's user base grows, it becomes increasingly attractive to advertisers, which in turn boosts the demand for ad space. While the company has likely reached the limit on the number of ad impressions per person, this heightened demand allows Meta to raise ad prices above inflation. This is due to the finite time users can spend on any application, making that time more valuable for advertisers. Currently Meta makes $46 per user on their platform per year. Additionally, further monetization of WhatsApp and Threads presents additional growth opportunities. AI-driven engagement tools will enhance both user and advertiser experience. Meta is also heavily investing in Reality Labs and AI. By building advanced compute and networking capabilities, Meta aims to develop world-class AI models and open source them to democratise AI. VR and AR technologies are being developed as potential future computing platforms, bolstered by natural language AI. Though there's no guarantee these investments will pay off, but if it does Meta will become the most valuable company in the world. However, in my current valuations only consider future expenditure and exclude potential revenue from Reality Labs and AI due to the uncertainty.</p>
 
-                <p>I decided to invest in Meta after noticing I was spending more time on Facebook while seeing more ads. I believed others felt the same, so I started a small position in March. Despite a good earnings report, the stock dropped 15%, likely due to slower daily active user growth and increased Capex forecasts for 2024 and 2025. However, the fundamentals were sound. I increased my investment to {isAnonymized ? "***" : "3.2812"} shares at an average of $450 USD each. The stock rose to around $585 USD by year-end, where I reduced my holdings to {isAnonymized ? "***" : "3"} shares as I had another opportunity at year end. Meta now comprises ~9% of my portfolio, and I won't add more unless the stock dips while maintaining strong fundamentals. Overall, happy with the performance of the company and stock.</p>
+                <p>I decided to invest in Meta after noticing I was spending more time on Facebook while seeing more ads. I believed others felt the same, so I started a small position in March. Despite a good earnings report, the stock dropped 15%, likely due to slower daily active user growth and increased Capex forecasts for 2024 and 2025. However, the fundamentals were sound. I increased my investment to {isAnonymized ? "***" : "3.2812"} shares at an average of $450 USD each. The stock rose to around $585 USD by year-end, where I reduced my holdings to {isAnonymized ? "***" : "3"} shares as I had another opportunity at year end. I won't add more unless the stock dips while maintaining strong fundamentals. Overall, happy with the performance of the company and stock.</p>
               </div>
             </CardContent>
           </Card>
