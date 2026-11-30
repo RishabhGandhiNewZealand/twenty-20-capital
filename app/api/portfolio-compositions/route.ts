@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { unstable_cache } from 'next/cache'
-import { getCachedTradeData } from '@/lib/trade-data-cache'
+import { getPublicPortfolioTrades } from '@/lib/trade-data-cache'
 import yahooFinance from '@/lib/yahoo-finance'
 import { logger } from '@/lib/logger'
 import { FALLBACK_USD_TO_NZD_RATE } from '@/lib/constants'
@@ -32,8 +32,7 @@ async function calculatePortfolioCompositions(): Promise<CompositionData> {
   try {
     logger.info('Starting portfolio composition calculation...')
 
-    const adminUserId = process.env.ADMIN_USER_ID || ''
-    const trades = await getCachedTradeData(adminUserId)
+    const trades = await getPublicPortfolioTrades()
 
     if (!trades || trades.length === 0) {
       logger.warn('No trade data found for portfolio compositions')
@@ -49,12 +48,7 @@ async function calculatePortfolioCompositions(): Promise<CompositionData> {
 
     const priceDataPromises = tickers.map(async ticker => {
       try {
-        let yfinanceTicker = ticker
-        if (ticker === 'MFT') {
-          yfinanceTicker = 'MFT.NZ'
-        }
-
-        const quotes = await yahooFinance.historical(yfinanceTicker, {
+        const quotes = await yahooFinance.historical(ticker, {
           period1: startDate,
           period2: endDate,
           interval: '1d',
@@ -238,7 +232,7 @@ async function calculatePortfolioCompositions(): Promise<CompositionData> {
   }
 }
 
-const getCachedPortfolioCompositions = unstable_cache(calculatePortfolioCompositions, [CACHE_TAG], {
+const getCachedPortfolioCompositions = unstable_cache(calculatePortfolioCompositions, [CACHE_TAG, 'published-investments-v1'], {
   revalidate: CACHE_REVALIDATE_SECONDS,
   tags: [CACHE_TAG],
 })

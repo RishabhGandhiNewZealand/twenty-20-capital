@@ -24,7 +24,6 @@ const PREDEFINED_COLORS: Record<string, string> = {
   ANET: '#164e63', // Arista - Very Dark Teal
   ZETA: '#7c3aed', // Zeta - Violet
   CP: '#9333ea', // Canadian Pacific - Purple
-  MFT: '#a855f7', // MFT - Light Purple
 }
 
 /**

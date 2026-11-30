@@ -6,14 +6,18 @@ import { getLogoUrl } from "@/lib/company-utils"
 import { useAnonymization } from "@/contexts/AnonymizationContext"
 import { maskCurrency, maskShares } from "@/lib/anonymization-utils"
 
+import { useReportFigures } from "@/hooks/use-report-figures"
+
 export default function Q2Report2025Page() {
   const { isAnonymized } = useAnonymization()
 
+  const getFigures = useReportFigures()
+  const figures = getFigures('2025-Q2')
   const quarterStats = [
-    { label: "Q2 Return", value: "+5.18%", icon: TrendingUp },
-    { label: "S&P 500 Return Unhedged", value: "+6.05%", icon: DollarSign },
-    { label: "Portfolio Value", value: 42098, icon: Target, isCurrency: true },
-    { label: "Portfolio Additions", value: 2000, icon: Plus, isCurrency: true },
+    { label: "Q2 Time-Weighted Return", value: figures.performance, icon: TrendingUp },
+    { label: "VT Total World Return (NZD)", value: figures.benchmark, icon: DollarSign },
+    { label: "Portfolio Value", value: figures.portfolioValue, icon: Target },
+    { label: "Inferred Contributions", value: figures.additions, icon: Plus },
   ]
 
   // Portfolio Holdings - calculating proper allocations
@@ -57,16 +61,6 @@ export default function Q2Report2025Page() {
       nzdValue: 5160,
       stockCurrency: "USD",
       tier: "S"
-    },
-    { 
-      symbol: "MFT", 
-      name: "Mainfreight Limited",
-      return: "-8.5%",
-      shares: 67,
-      usdValue: 2742, // $67.15 NZD * 67 shares * 0.61 USD/NZD rate (Jun 30, 2025)
-      nzdValue: 4499,
-      stockCurrency: "NZD",
-      tier: "A"
     },
     { 
       symbol: "NFLX", 
@@ -127,7 +121,7 @@ export default function Q2Report2025Page() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Q2 2025 Report</h1>
-          <p className="text-gray-600">Portfolio Performance</p>
+          <p className="text-gray-600">Time-weighted returns in NZD for the published investments</p>
         </div>
 
         {/* Quarter Stats */}
@@ -142,7 +136,7 @@ export default function Q2Report2025Page() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold text-gray-900">
-                    {stat.isCurrency ? maskCurrency(stat.value, isAnonymized, 'NZD') : stat.value}
+                    {stat.value}
                   </div>
                 </CardContent>
               </Card>
@@ -269,7 +263,7 @@ export default function Q2Report2025Page() {
                   The second quarter gave us a continuation of the uncertainty that started last quarter. It started with liberation day in the US. Where the administration announced very large reciprocal tariffs, this caused a large dip of around 10% in the S&P 500. But over the last few months, these tariffs have been largely removed, and new trade deals are in place. This caused a strong recovery in the market. However, the uncertainty around them is still in place as the administration looks to further its goals. Moreover, we had major escalations in wars across the world, namely the Russia Ukraine and Israel Iran. The USA intervened directly in the Israel Iran war, playing global police and causing a ceasefire.
                 </p>
                 <p>
-                  Overall, the portfolio has performed exactly in line with the index. The performance of the individual stocks was better than the market index. However, the NZD strengthened with respect to the US dollar. This was to be expected with the increased uncertainty around the US markets. The portfolio is currently too small to accurately hedge against USD/NZD fluctuations, it is something I want to do when the portfolio size is greater than {isAnonymized ? "$***" : "$100k"} USD. This quarter we had no sells and 2 buys. Overall, the portfolio is up 5.18% vs the S&P 6.05%.
+                  The NZD strengthened with respect to the US dollar. This was to be expected with the increased uncertainty around the US markets. The portfolio is currently too small to accurately hedge against USD/NZD fluctuations, it is something I want to do when the portfolio size is greater than {isAnonymized ? "$***" : "$100k"} USD. I added to my Alphabet position this quarter.
                 </p>
               </div>
             </CardContent>
@@ -307,27 +301,6 @@ export default function Q2Report2025Page() {
                   </div>
                 </div>
 
-                <div className="border-l-4 border-blue-200 pl-4">
-                  <div className="flex items-center mb-2">
-                    <img 
-                      src={getLogoUrl('MFT')} 
-                      alt="MFT logo"
-                      className="w-6 h-6 rounded mr-3"
-                      onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
-                    />
-                    <h3 className="font-bold text-gray-900">Mainfreight (MFT: NZE) (A tier)</h3>
-                  </div>
-                  <p className="text-gray-700 mb-2">
-                    Mainfreight reported their annual results this quarter, their revenue is up 11% while profit is down 3% before tax. Considering the macro environment, Mainfreight is executing well in all its regions except the USA. This region is struggling to get going at the same speed as others; however, I have faith that over the next 5 years, it will become a profit center. I think they can grow revenue by 8-10% comfortably and they have demonstrated that. Their profitability will improve as they continue to win market share and the macro environment improves, and if it doesn't the company will still do well as I have faith in the management execution ability. Every year they win market share with better service and build better infrastructure to give betters service the moat continues to improve. The company is still lagging the rest of my portfolio, there I think two reasons for this, NZ is not great now as a country, thus capital is slow to go into companies, and since MFT is only listed on the NZX, this further adds to this issue. However, over the long term the value of the company follows its fundamentals. During a pre-earnings dip, I added another $1000 dollars to the company reducing my cost basis. And I will add more if the prices stay below 60$ a share.
-                  </p>
-                  <div className="mt-3 p-3 bg-gray-50 rounded">
-                    <p><strong>Intrinsic value:</strong> $90-100 NZD</p>
-                    <p><strong>Cost Basis:</strong> $64.20 NZD</p>
-                    <p><strong>Final Position:</strong> {maskShares(67, isAnonymized)} shares</p>
-                    <p><strong>Price@30/06/2025:</strong> $67.15 NZD</p>
-                    <p><strong>Portfolio Value:</strong> {maskCurrency(4499, isAnonymized, 'NZD')}</p>
-                  </div>
-                </div>
               </div>
             </CardContent>
           </Card>

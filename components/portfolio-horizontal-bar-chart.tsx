@@ -17,7 +17,6 @@ import { getCompanyColor } from '@/lib/company-colors'
 import { getLogoUrl } from '@/lib/company-utils'
 import { Slider } from '@/components/ui/slider'
 import { Button } from '@/components/ui/button'
-import { PORTFOLIO_INCEPTION_DATE } from '@/lib/constants'
 import { formatCurrency } from '@/lib/financial-calculations'
 import { formatDate } from '@/lib/format-utils'
 import { useAnonymization } from '@/contexts/AnonymizationContext'
@@ -128,31 +127,7 @@ export function PortfolioHorizontalBarChart({
             setLoading(false)
             return
           }
-          const staticResponse = await fetch('/data/portfolio-compositions.json')
-          if (!staticResponse.ok) throw new Error('Failed to load composition data')
-          const data = await staticResponse.json()
-          setCompositionData(data)
-          const dates = Object.keys(data).sort()
-          setAvailableDates(dates)
-
-          let initialIndex = dates.length - 1
-          if (customDate) {
-            // Find closest date
-            const targetTime = new Date(customDate).getTime()
-            let minDiff = Infinity
-
-            dates.forEach((date, index) => {
-              const dateTime = new Date(date).getTime()
-              const diff = Math.abs(dateTime - targetTime)
-              if (diff < minDiff) {
-                minDiff = diff
-                initialIndex = index
-              }
-            })
-          }
-
-          setSliderValue(initialIndex)
-          setDisplayDate(dates[initialIndex])
+          throw new Error('Failed to load portfolio composition')
         } else {
           const data = await response.json()
           setCompositionData(data)
@@ -555,7 +530,7 @@ export function PortfolioHorizontalBarChart({
             className={`flex items-center gap-2 sm:gap-3 w-full ${hideControls ? 'hidden' : ''}`}
           >
             <span className="text-xs sm:text-sm text-gray-600 whitespace-nowrap">
-              {PORTFOLIO_INCEPTION_DATE.toLocaleDateString('en-NZ', {
+              {availableDates.length > 0 && new Date(availableDates[0]).toLocaleDateString('en-NZ', {
                 year: 'numeric',
                 month: 'short',
               })}

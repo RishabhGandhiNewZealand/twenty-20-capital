@@ -6,14 +6,18 @@ import { getLogoUrl } from "@/lib/company-utils"
 import { useAnonymization } from "@/contexts/AnonymizationContext"
 import { maskCurrency, maskShares } from "@/lib/anonymization-utils"
 
+import { useReportFigures } from "@/hooks/use-report-figures"
+
 export default function Q1Report2025Page() {
   const { isAnonymized } = useAnonymization()
 
+  const getFigures = useReportFigures()
+  const figures = getFigures('2025-Q1')
   const quarterStats = [
-    { label: "Q1 Return", value: "-5.4%", icon: TrendingUp },
-    { label: "S&P 500 Return Unhedged", value: "-4.2%", icon: DollarSign },
-    { label: "Portfolio Value", value: 34788, icon: Target, isCurrency: true },
-    { label: "Portfolio Additions", value: 6500, icon: Plus, isCurrency: true },
+    { label: "Q1 Time-Weighted Return", value: figures.performance, icon: TrendingUp },
+    { label: "VT Total World Return (NZD)", value: figures.benchmark, icon: DollarSign },
+    { label: "Portfolio Value", value: figures.portfolioValue, icon: Target },
+    { label: "Inferred Contributions", value: figures.additions, icon: Plus },
   ]
 
   // Portfolio Holdings - calculating proper allocations
@@ -98,16 +102,6 @@ export default function Q1Report2025Page() {
       stockCurrency: "USD",
       tier: "S"
     },
-    { 
-      symbol: "MFT", 
-      name: "Mainfreight Limited",
-      return: "+11.9%",
-      shares: 50,
-      usdValue: 2279, // $73.50 NZD * 50 shares * 0.62 USD/NZD rate (Mar 31, 2025)
-      nzdValue: 3675,
-      stockCurrency: "NZD",
-      tier: "A"
-    }
   ]
 
   // Calculate total USD value and allocations
@@ -127,7 +121,7 @@ export default function Q1Report2025Page() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Q1 2025 Report</h1>
-          <p className="text-gray-600">Portfolio Performance</p>
+          <p className="text-gray-600">Time-weighted returns in NZD for the published investments</p>
         </div>
 
         {/* Quarter Stats */}
@@ -142,7 +136,7 @@ export default function Q1Report2025Page() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold text-gray-900">
-                    {stat.isCurrency ? maskCurrency(stat.value, isAnonymized, 'NZD') : stat.value}
+                    {stat.value}
                   </div>
                 </CardContent>
               </Card>
@@ -267,7 +261,7 @@ export default function Q1Report2025Page() {
             <CardContent>
               <div className="text-gray-700 space-y-4">
                 <p>
-                  Overall, the portfolio has performed in line with the index. The quarter started off well, resulting in roughly 8% gains for the portfolio but in recent weeks, we have fallen to a 5.4% loss. The index is currently at a 4.2% loss. We are underperforming the index this quarter. However, this is to be expected, my portfolio is inherently higher risk, as I try to get a higher than market return. Thus, in a downturn I expect the portfolio to fall more than the broader market. As the market has fallen. I have continued adding to my positions and starting one new position. I also trimmed one position. I was also exited out of 3 positions, one of which is a mistake. Let's get into it.
+                  As the market fell, I continued adding to my positions and starting one new position. I was also exited out of 3 positions, one of which is a mistake. Let's get into it.
                 </p>
               </div>
             </CardContent>
@@ -560,27 +554,6 @@ export default function Q1Report2025Page() {
                    </div>
                 </div>
 
-                <div className="border-l-4 border-yellow-200 pl-4">
-                  <div className="flex items-center mb-2">
-                    <img 
-                      src={getLogoUrl('MFT')} 
-                      alt="MFT logo"
-                      className="w-6 h-6 rounded mr-3"
-                      onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
-                    />
-                    <h3 className="font-bold text-gray-900">Mainfreight (MFT: NZE) (A tier)</h3>
-                  </div>
-                  <p className="text-gray-700 mb-2">
-                    Being an NZ company, Mainfreight only reports earnings half yearly so there was no update from the company this quarter. The company I believe is continuing to perform well, despite weak economic growth. Furthermore, Tariffs will hurt their business and growth as trade will reduce. But in previous times of economic uncertainty, Mainfreight has won market share, and this time will be no different. The stock has sold off a little bit and insiders are buying once again. I will continue to hold this company, as it has a completely different risk profile than the rest of the portfolio while having similar expected returns.
-                  </p>
-                                     <div className="mt-3 p-3 bg-gray-50 rounded">
-                     <p><strong>Intrinsic value:</strong> $85-90 NZD</p>
-                     <p><strong>Cost Basis:</strong> $65.69 NZD</p>
-                     <p><strong>Final Position:</strong> {maskShares(50, isAnonymized)} shares</p>
-                     <p><strong>Price @31/12/2024:</strong> $73.50 NZD</p>
-                     <p><strong>Portfolio Value:</strong> {maskCurrency(3675, isAnonymized, 'NZD')}</p>
-                   </div>
-                </div>
 
                 <div className="border-l-4 border-yellow-200 pl-4">
                   <div className="flex items-center mb-2">

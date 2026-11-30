@@ -73,6 +73,21 @@ async function fetchTradeDataFromDB(userId?: string): Promise<TradeRecord[]> {
  */
 export const getCachedTradeData = fetchTradeDataFromDB
 
+/** Select the owner's published investments before calculating positions or cash flows. */
+export async function getPublicPortfolioTrades(): Promise<TradeRecord[]> {
+  const ownerId = process.env.ADMIN_USER_ID
+  if (!ownerId) throw new Error('The public portfolio owner is not configured')
+
+  const trades = await getCachedTradeData(ownerId)
+  return trades.filter(isPublishedTrade)
+}
+
+export function isPublishedTrade(trade: Pick<TradeRecord, 'code' | 'marketCode' | 'instrumentCurrency'>): boolean {
+  const symbol = trade.code.trim().toUpperCase()
+  const isNewZealandListing = trade.marketCode?.trim().toUpperCase() === 'NZX' || trade.instrumentCurrency === 'NZD'
+  return symbol !== 'MFT.NZ' && !(symbol === 'MFT' && isNewZealandListing)
+}
+
 /**
  * Fetches trade data for a specific symbol (scoped to user)
  * This is useful for symbol-specific queries
