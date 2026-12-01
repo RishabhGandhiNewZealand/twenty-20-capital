@@ -27,11 +27,17 @@ export async function GET(request: NextRequest) {
 
   const trades = await getCachedTradeData(userId)
   if (!trades || trades.length === 0) {
-    return NextResponse.json({ history: [], lastUpdated: new Date().toISOString(), cached: false })
+    return NextResponse.json({
+      history: [],
+      firstTransactionDate: null,
+      lastUpdated: new Date().toISOString(),
+      cached: false
+    })
   }
 
   const sorted = [...trades].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-  const startDate = new Date(sorted[0].date)
+  const firstTransactionDate = sorted[0].date
+  const startDate = new Date(firstTransactionDate)
   const endDate = new Date()
 
   const tickers = [...new Set(sorted.map(t => t.code))]
@@ -91,6 +97,7 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     history,
+    firstTransactionDate,
     lastUpdated: new Date().toISOString(),
     cached: false
   }, {

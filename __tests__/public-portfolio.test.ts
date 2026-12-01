@@ -1,5 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { getElapsedYears } from '../lib/constants'
+import { calculateCAGRFromTotalReturn } from '../lib/financial-calculations'
 import { getReportFigures } from '../lib/report-figures'
 import { isPublishedTrade } from '../lib/trade-data-cache'
 
@@ -10,6 +12,17 @@ test('published trades recognise the NZ listing and keep other investments', () 
   assert.equal(isPublishedTrade({ ...listing, marketCode: '' }), false)
   assert.equal(isPublishedTrade({ ...listing, code: 'AIR' }), true)
   assert.equal(isPublishedTrade({ code: 'MFT', marketCode: 'NYSE', instrumentCurrency: 'USD' }), true)
+})
+
+test('portfolio CAGR uses the exact time from the first transaction to valuation', () => {
+  const firstTransactionDate = '2023-12-26'
+  const valuationDate = '2025-12-31'
+  const years = 736 / 365.25
+  assert.equal(getElapsedYears(firstTransactionDate, valuationDate), years)
+  assert.equal(getElapsedYears(firstTransactionDate, `${valuationDate}T22:00:00Z`), years)
+  assert.equal(calculateCAGRFromTotalReturn(0.44, years), 1.44 ** (365.25 / 736) - 1)
+  assert.equal(getElapsedYears(null, valuationDate), 0)
+  assert.equal(getElapsedYears(firstTransactionDate, firstTransactionDate), 0)
 })
 
 test('quarterly figures include first-day performance and adjust for new capital', () => {

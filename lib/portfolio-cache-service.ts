@@ -31,10 +31,16 @@ interface DailyPortfolioData {
   sp500Value: number
 }
 
+interface PortfolioHistory {
+  history: DailyPortfolioData[]
+  firstTransactionDate: string | null
+}
+
 interface PortfolioCurrentData {
   holdings: any[]
   exitedPositions: any[]
   summary: any
+  firstTransactionDate: string | null
   lastUpdated: string
 }
 
@@ -278,21 +284,22 @@ async function calculateSP500Benchmark(
 /**
  * Calculate portfolio history with caching
  */
-async function calculatePortfolioHistory(): Promise<DailyPortfolioData[]> {
+async function calculatePortfolioHistory(): Promise<PortfolioHistory> {
   try {
     // Fetch cached trade data - ADMIN ONLY
     const trades = await getPublicPortfolioTrades()
 
     if (!trades || trades.length === 0) {
       logger.warn('No trade data found for portfolio history')
-      return []
+      return { history: [], firstTransactionDate: null }
     }
 
     // Sort trades by date
     trades.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
     // Get date range
-    const startDate = new Date(trades[0].date)
+    const firstTransactionDate = trades[0].date
+    const startDate = new Date(firstTransactionDate)
     const endDate = new Date()
 
     logger.info('Portfolio history calculation started')
@@ -353,7 +360,7 @@ async function calculatePortfolioHistory(): Promise<DailyPortfolioData[]> {
       `Portfolio history calculation completed. Generated ${dailyData.length} daily data points`
     )
 
-    return dailyData
+    return { history: dailyData, firstTransactionDate }
   } catch (error) {
     logger.error('Error calculating portfolio history:', error)
     throw error
@@ -363,7 +370,7 @@ async function calculatePortfolioHistory(): Promise<DailyPortfolioData[]> {
 /**
  * Get cached portfolio history
  */
-export async function getCachedPortfolioHistory(): Promise<DailyPortfolioData[]> {
+export async function getCachedPortfolioHistory(): Promise<PortfolioHistory> {
   return cacheManager.getOrSet(
     CacheKey.PORTFOLIO_HISTORY,
     calculatePortfolioHistory,
@@ -480,6 +487,7 @@ async function calculateCurrentPortfolioData(): Promise<PortfolioCurrentData> {
   return {
     holdings: enrichedHoldings,
     exitedPositions,
+    firstTransactionDate: trades[0]?.date ?? null,
     summary: {
       totalValueNZD: totalValue,
       totalCostBasisNZD: currentCostBasis,

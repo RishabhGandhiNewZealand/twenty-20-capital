@@ -7,7 +7,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Loader2, CalendarIcon } from "lucide-react"
-import { formatPercentage as formatPercentageBase, calculateTWRPerformanceData } from "@/lib/financial-calculations"
+import { calculateCAGRFromTotalReturn, formatPercentage as formatPercentageBase, calculateTWRPerformanceData } from "@/lib/financial-calculations"
+import { getElapsedYears } from "@/lib/constants"
 import { useAnonymization } from "@/contexts/AnonymizationContext"
 import { cn } from "@/lib/utils"
 import { calculatePerformanceMetrics } from "@/lib/performance-metrics"
@@ -70,6 +71,7 @@ export function PortfolioChart({
 }: PortfolioChartProps) {
   const [allPerformanceData, setAllPerformanceData] = useState<PerformanceData[]>([])
   const [filteredData, setFilteredData] = useState<PerformanceData[]>([])
+  const [firstTransactionDate, setFirstTransactionDate] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [hideStats, setHideStats] = useState(false)
@@ -106,6 +108,7 @@ export function PortfolioChart({
         // Use TWR-based performance calculation
         const performanceData = calculateTWRPerformanceData(formattedData)
 
+        setFirstTransactionDate(result.firstTransactionDate)
         setAllPerformanceData(performanceData)
         setFilteredData(performanceData)
       } catch (err) {
@@ -218,8 +221,19 @@ export function PortfolioChart({
     [filteredData]
   )
 
+  const periodStartDate = filteredData === allPerformanceData
+    ? firstTransactionDate
+    : filteredData[0]?.date
+  const lastPoint = filteredData.at(-1)
+  const annualizedReturn = lastPoint
+    ? calculateCAGRFromTotalReturn(
+      lastPoint.portfolioPerformance / 100,
+      getElapsedYears(periodStartDate, lastPoint.date)
+    )
+    : 0
+
   const metricCards = performanceMetrics ? [
-    { label: "Annualized return", value: formatPercentage(performanceMetrics.annualizedReturn * 100), detail: "Geometric portfolio return, annualized from daily TWR." },
+    { label: "Annualized return", value: formatPercentage(annualizedReturn * 100), detail: "Time-weighted return annualized over the chart's date range." },
     { label: "Volatility", value: formatPercentage(performanceMetrics.annualizedVolatility * 100), detail: "Annualized standard deviation of daily portfolio returns." },
     { label: "Sharpe ratio", value: performanceMetrics.sharpeRatio.toFixed(2), detail: "Annualized excess return per unit of volatility, using the 2.5% NZ OCR as the risk-free proxy." },
     { label: "Sortino ratio", value: performanceMetrics.sortinoRatio.toFixed(2), detail: "Annualized excess return per unit of downside deviation, using the 2.5% NZ OCR proxy." },
