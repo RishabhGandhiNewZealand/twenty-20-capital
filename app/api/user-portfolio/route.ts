@@ -28,6 +28,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           holdings: [],
+          firstTransactionDate: null,
           summary: {
             totalValueNZD: 0,
             totalCostBasisNZD: 0,
@@ -258,6 +259,7 @@ export async function GET(request: NextRequest) {
       {
         holdings,
         exitedPositions,
+        firstTransactionDate: sortedTrades[0].date,
         summary: {
           totalValueNZD: isNaN(totalValueNZD) ? 0 : totalValueNZD,
           totalCostBasisNZD: isNaN(currentCostBasis) ? 0 : currentCostBasis,

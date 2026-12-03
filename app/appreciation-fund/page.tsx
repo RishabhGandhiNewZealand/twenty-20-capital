@@ -8,7 +8,7 @@ import { PortfolioChart } from '@/components/portfolio-chart'
 import { PortfolioHorizontalBarChart } from '@/components/portfolio-horizontal-bar-chart'
 import { PortfolioHoldingLogo } from '@/components/portfolio-holding-logo'
 import { getLogoUrl } from '@/lib/company-utils'
-import { getYearsSinceInception, PORTFOLIO_INCEPTION_DATE } from '@/lib/constants'
+import { getElapsedYears } from '@/lib/constants'
 import {
   calculateCAGRFromGainPercent,
   formatPercentage,
@@ -82,6 +82,7 @@ export default function HomePage() {
   const [holdings, setHoldings] = useState<CurrentHolding[]>([])
   const [exitedPositions, setExitedPositions] = useState<ExitedPosition[]>([])
   const [summary, setSummary] = useState<PortfolioSummary | null>(null)
+  const [firstTransactionDate, setFirstTransactionDate] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const { isAnonymized } = useAnonymization()
   const [portfolioStats, setPortfolioStats] = useState(
@@ -112,68 +113,75 @@ export default function HomePage() {
         console.log('Rish portfolio - current data:', currentData)
         console.log('Rish portfolio - exited positions:', currentData.exitedPositions)
 
-        if (historyResponse && historyResponse.ok) {
-          const historyData = await historyResponse.json()
-          if (historyData.history && historyData.history.length > 0) {
-            const latestHistory = historyData.history[historyData.history.length - 1]
+        const historyData = historyResponse?.ok ? await historyResponse.json() : null
+        setFirstTransactionDate(
+          historyData?.history?.length ? historyData.firstTransactionDate : currentData.firstTransactionDate
+        )
+        if (historyData?.history?.length) {
+          const latestHistory = historyData.history[historyData.history.length - 1]
 
-            const updatedSummary = {
-              ...currentData.summary,
-              totalValueNZD: latestHistory.portfolioValue,
-              totalCostBasisNZD: latestHistory.costBasis,
-              totalGainNZD: latestHistory.portfolioValue - latestHistory.costBasis,
-              totalGainPercent:
-                latestHistory.costBasis > 0
-                  ? ((latestHistory.portfolioValue - latestHistory.costBasis) /
-                      latestHistory.costBasis) *
-                    100
-                  : 0,
-              sp500Value: latestHistory.sp500Value,
-              sp500GainNZD: latestHistory.sp500Value - latestHistory.costBasis,
-              sp500GainPercent:
-                latestHistory.costBasis > 0
-                  ? ((latestHistory.sp500Value - latestHistory.costBasis) /
-                      latestHistory.costBasis) *
-                    100
-                  : 0,
-            }
-            setSummary(updatedSummary)
-
-            const formattedValue = formatCurrency(latestHistory.portfolioValue)
-
-            // Calculate CAGR using Time-Weighted Return (TWR)
-            const yearsSinceInception = getYearsSinceInception()
-
-            // Calculate TWR for portfolio
-            const portfolioTWR = calculateTimeWeightedReturn(historyData.history)
-            const portfolioCAGR = calculateCAGRFromTotalReturn(portfolioTWR, yearsSinceInception)
-
-            // Calculate TWR for VT (legacy sp500Value field retained for API compatibility)
-            const sp500History = historyData.history.map((h: any) => ({
-              date: h.date,
-              portfolioValue: h.sp500Value,
-              costBasis: h.costBasis,
-            }))
-            const sp500TWR = calculateTimeWeightedReturn(sp500History)
-            const sp500CAGR = calculateCAGRFromTotalReturn(sp500TWR, yearsSinceInception)
-
-            setPortfolioStats(
-              createPortfolioStats(
-                formattedValue,
-                portfolioCAGR,
-                sp500CAGR,
-                'Current portfolio value',
-                isAnonymized
-              )
-            )
+          const updatedSummary = {
+            ...currentData.summary,
+            totalValueNZD: latestHistory.portfolioValue,
+            totalCostBasisNZD: latestHistory.costBasis,
+            totalGainNZD: latestHistory.portfolioValue - latestHistory.costBasis,
+            totalGainPercent:
+              latestHistory.costBasis > 0
+                ? ((latestHistory.portfolioValue - latestHistory.costBasis) /
+                    latestHistory.costBasis) *
+                  100
+                : 0,
+            sp500Value: latestHistory.sp500Value,
+            sp500GainNZD: latestHistory.sp500Value - latestHistory.costBasis,
+            sp500GainPercent:
+              latestHistory.costBasis > 0
+                ? ((latestHistory.sp500Value - latestHistory.costBasis) /
+                    latestHistory.costBasis) *
+                  100
+                : 0,
           }
+          setSummary(updatedSummary)
+
+          const formattedValue = formatCurrency(latestHistory.portfolioValue)
+
+          // Calculate CAGR using Time-Weighted Return (TWR)
+          const yearsSinceInception = getElapsedYears(
+            historyData.firstTransactionDate,
+            latestHistory.date
+          )
+
+          // Calculate TWR for portfolio
+          const portfolioTWR = calculateTimeWeightedReturn(historyData.history)
+          const portfolioCAGR = calculateCAGRFromTotalReturn(portfolioTWR, yearsSinceInception)
+
+          // Calculate TWR for VT (legacy sp500Value field retained for API compatibility)
+          const sp500History = historyData.history.map((h: any) => ({
+            date: h.date,
+            portfolioValue: h.sp500Value,
+            costBasis: h.costBasis,
+          }))
+          const sp500TWR = calculateTimeWeightedReturn(sp500History)
+          const sp500CAGR = calculateCAGRFromTotalReturn(sp500TWR, yearsSinceInception)
+
+          setPortfolioStats(
+            createPortfolioStats(
+              formattedValue,
+              portfolioCAGR,
+              sp500CAGR,
+              'Current portfolio value',
+              isAnonymized
+            )
+          )
         } else {
           const { totalValueNZD, totalGainPercent, sp500GainPercent } = currentData.summary
 
           const formattedValue = formatCurrency(totalValueNZD)
 
           // Calculate CAGR from the gain percentages (fallback method)
-          const yearsSinceInception = getYearsSinceInception()
+          const yearsSinceInception = getElapsedYears(
+            currentData.firstTransactionDate,
+            currentData.lastUpdated
+          )
           const portfolioCAGR = calculateCAGRFromGainPercent(
             isNaN(totalGainPercent) ? 0 : totalGainPercent,
             yearsSinceInception
@@ -219,7 +227,15 @@ export default function HomePage() {
       <div className="max-w-7xl mx-auto px-4 py-4 sm:py-8">
         <div className="mb-8">
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Portfolio</h1>
-          <p className="text-gray-500 mt-2">This public track record covers selected investments. Annualised returns use 1 September 2023 as the inception date.</p>
+          <p className="text-gray-500 mt-2">
+            This public track record covers selected investments.
+            {firstTransactionDate && ` Annualised returns start on ${new Date(firstTransactionDate).toLocaleDateString('en-NZ', {
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+              timeZone: 'UTC',
+            })}, the date of the first published transaction.`}
+          </p>
         </div>
 
         <div className="mb-6 sm:mb-8">

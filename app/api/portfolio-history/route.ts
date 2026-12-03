@@ -4,9 +4,10 @@ import { getCachedPortfolioHistory } from '@/lib/portfolio-cache-service'
 
 export async function GET() {
   try {
-    const history = await getCachedPortfolioHistory()
+    const { history, firstTransactionDate } = await getCachedPortfolioHistory()
     return NextResponse.json({
       history,
+      firstTransactionDate,
       lastUpdated: new Date().toISOString(),
       cached: true
     }, {

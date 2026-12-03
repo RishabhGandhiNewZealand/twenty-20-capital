@@ -8,7 +8,7 @@ import { PortfolioChart } from '@/components/portfolio-chart'
 import { PortfolioHorizontalBarChart } from '@/components/portfolio-horizontal-bar-chart'
 import { PortfolioHoldingLogo } from '@/components/portfolio-holding-logo'
 import { getLogoUrl } from '@/lib/company-utils'
-import { getYearsSinceInception, PORTFOLIO_INCEPTION_DATE } from '@/lib/constants'
+import { getElapsedYears } from '@/lib/constants'
 import {
   calculateCAGRFromGainPercent,
   formatPercentage,
@@ -113,58 +113,59 @@ export default function HomePage() {
         console.log('Exited positions:', currentData.exitedPositions)
 
         // Handle portfolio history for accurate values (optional but preferred)
-        if (historyResponse && historyResponse.ok) {
-          const historyData = await historyResponse.json()
-          if (historyData.history && historyData.history.length > 0) {
-            const latestHistory = historyData.history[historyData.history.length - 1]
+        const historyData = historyResponse?.ok ? await historyResponse.json() : null
+        if (historyData?.history?.length) {
+          const latestHistory = historyData.history[historyData.history.length - 1]
 
-            // Update summary with values from portfolio history (source of truth)
-            const updatedSummary = {
-              ...currentData.summary,
-              totalValueNZD: latestHistory.portfolioValue,
-              totalCostBasisNZD: latestHistory.costBasis,
-              totalGainNZD: latestHistory.portfolioValue - latestHistory.costBasis,
-              totalGainPercent:
-                ((latestHistory.portfolioValue - latestHistory.costBasis) /
-                  latestHistory.costBasis) *
-                100,
-              sp500Value: latestHistory.sp500Value,
-              sp500GainNZD: latestHistory.sp500Value - latestHistory.costBasis,
-              sp500GainPercent:
-                ((latestHistory.sp500Value - latestHistory.costBasis) / latestHistory.costBasis) *
-                100,
-            }
-            setSummary(updatedSummary)
-
-            // Update portfolio stats with the accurate data
-            const formattedValue = formatCurrency(latestHistory.portfolioValue)
-
-            // Calculate CAGR using Time-Weighted Return (TWR)
-            const yearsSinceInception = getYearsSinceInception()
-
-            // Calculate TWR for portfolio
-            const portfolioTWR = calculateTimeWeightedReturn(historyData.history)
-            const portfolioCAGR = calculateCAGRFromTotalReturn(portfolioTWR, yearsSinceInception)
-
-            // Calculate TWR for VT (legacy sp500Value field retained for API compatibility)
-            const sp500History = historyData.history.map((h: any) => ({
-              date: h.date,
-              portfolioValue: h.sp500Value,
-              costBasis: h.costBasis,
-            }))
-            const sp500TWR = calculateTimeWeightedReturn(sp500History)
-            const sp500CAGR = calculateCAGRFromTotalReturn(sp500TWR, yearsSinceInception)
-
-            setPortfolioStats(
-              createPortfolioStats(
-                formattedValue,
-                portfolioCAGR,
-                sp500CAGR,
-                'Current portfolio value',
-                isAnonymized
-              )
-            )
+          // Update summary with values from portfolio history (source of truth)
+          const updatedSummary = {
+            ...currentData.summary,
+            totalValueNZD: latestHistory.portfolioValue,
+            totalCostBasisNZD: latestHistory.costBasis,
+            totalGainNZD: latestHistory.portfolioValue - latestHistory.costBasis,
+            totalGainPercent:
+              ((latestHistory.portfolioValue - latestHistory.costBasis) /
+                latestHistory.costBasis) *
+              100,
+            sp500Value: latestHistory.sp500Value,
+            sp500GainNZD: latestHistory.sp500Value - latestHistory.costBasis,
+            sp500GainPercent:
+              ((latestHistory.sp500Value - latestHistory.costBasis) / latestHistory.costBasis) *
+              100,
           }
+          setSummary(updatedSummary)
+
+          // Update portfolio stats with the accurate data
+          const formattedValue = formatCurrency(latestHistory.portfolioValue)
+
+          // Calculate CAGR using Time-Weighted Return (TWR)
+          const yearsSinceInception = getElapsedYears(
+            historyData.firstTransactionDate,
+            latestHistory.date
+          )
+
+          // Calculate TWR for portfolio
+          const portfolioTWR = calculateTimeWeightedReturn(historyData.history)
+          const portfolioCAGR = calculateCAGRFromTotalReturn(portfolioTWR, yearsSinceInception)
+
+          // Calculate TWR for VT (legacy sp500Value field retained for API compatibility)
+          const sp500History = historyData.history.map((h: any) => ({
+            date: h.date,
+            portfolioValue: h.sp500Value,
+            costBasis: h.costBasis,
+          }))
+          const sp500TWR = calculateTimeWeightedReturn(sp500History)
+          const sp500CAGR = calculateCAGRFromTotalReturn(sp500TWR, yearsSinceInception)
+
+          setPortfolioStats(
+            createPortfolioStats(
+              formattedValue,
+              portfolioCAGR,
+              sp500CAGR,
+              'Current portfolio value',
+              isAnonymized
+            )
+          )
         } else {
           // Fallback to using data from portfolio-current if history fails
           const { totalValueNZD, totalGainPercent, sp500GainPercent } = currentData.summary
@@ -172,7 +173,10 @@ export default function HomePage() {
           const formattedValue = formatCurrency(totalValueNZD)
 
           // Calculate CAGR from the gain percentages (fallback method)
-          const yearsSinceInception = getYearsSinceInception()
+          const yearsSinceInception = getElapsedYears(
+            currentData.firstTransactionDate,
+            currentData.lastUpdated
+          )
           const portfolioCAGR = calculateCAGRFromGainPercent(totalGainPercent, yearsSinceInception)
           const sp500CAGR = calculateCAGRFromGainPercent(sp500GainPercent, yearsSinceInception)
 

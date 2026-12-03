@@ -4,7 +4,6 @@ export interface ReturnSeriesPoint {
 }
 
 export interface PerformanceMetrics {
-  annualizedReturn: number
   annualizedVolatility: number
   sharpeRatio: number
   sortinoRatio: number
@@ -79,11 +78,6 @@ export function calculatePerformanceMetrics(
     excessReturns.reduce((sum, value) => sum + Math.min(value, 0) ** 2, 0) / observations
   )
 
-  const totalGrowth = portfolio.reduce((wealth, value) => wealth * (1 + value), 1)
-  const annualizedReturn = totalGrowth > 0
-    ? totalGrowth ** (TRADING_DAYS_PER_YEAR / observations) - 1
-    : -1
-
   let wealth = 1
   let peak = 1
   let maxDrawdown = 0
@@ -94,7 +88,6 @@ export function calculatePerformanceMetrics(
   }
 
   return {
-    annualizedReturn,
     annualizedVolatility: portfolioStdDev * Math.sqrt(TRADING_DAYS_PER_YEAR),
     sharpeRatio: portfolioStdDev > 1e-12 ? excessMean / portfolioStdDev * Math.sqrt(TRADING_DAYS_PER_YEAR) : 0,
     sortinoRatio: downsideDeviationDaily > 1e-12

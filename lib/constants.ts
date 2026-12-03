@@ -1,11 +1,7 @@
-// Portfolio inception date
-export const PORTFOLIO_INCEPTION_DATE = new Date('2023-09-01')
-
-// Calculate years since inception dynamically
-export function getYearsSinceInception(currentDate: Date = new Date()): number {
-  const diffMs = currentDate.getTime() - PORTFOLIO_INCEPTION_DATE.getTime()
-  const diffYears = diffMs / (1000 * 60 * 60 * 24 * 365.25)
-  return Math.round(diffYears * 100) / 100 // Round to 2 decimal places
+export function getElapsedYears(startDate: string | null | undefined, endDate: string): number {
+  if (!startDate) return 0
+  const elapsedMs = Date.parse(endDate.slice(0, 10)) - Date.parse(startDate)
+  return elapsedMs > 0 ? elapsedMs / (1000 * 60 * 60 * 24 * 365.25) : 0
 }
 
 // Cache TTL values (in milliseconds)

@@ -9,6 +9,7 @@ export async function GET() {
       holdings: data.holdings,
       exitedPositions: data.exitedPositions,
       summary: data.summary,
+      firstTransactionDate: data.firstTransactionDate,
       lastUpdated: data.lastUpdated,
       cached: true
     }, {
