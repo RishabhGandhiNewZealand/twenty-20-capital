@@ -10,7 +10,7 @@ That future is speculative, but plausible enough to dismiss as impossible: Anthr
 
 If that happens, debating whether the company deserves to trade at five or fifty times trailing revenue becomes beside the point. Anthropic would no longer really be selling software. It would be selling intelligence itself, an input into everything else.
 
-I don't know how to value that. And I don't think anyone else does either. 
+I don't know how to value that. And I don't think anyone else does either.  At $2 trillion, I’m planning to put about 2% of my portfolio into Anthropic. 
 
 When the future is this uncertain, fiction is often a better guide than reality.
 
@@ -20,7 +20,7 @@ Isaac Asimov's *Foundation* series plays with the concept of Psychohistory, and 
 
 There is a tendency to make the addressable market calculation too tidy. Start with the global knowledge-worker wage bill, assume a percentage gets automated, give the model provider some share of the savings, and out comes a very large spreadsheet number. I highly doubt the economy will cooperate with that model. As cognition becomes cheaper, companies will not simply buy today’s quantity of thinking at a discount. They will buy many orders of magnitude more, thousands of drug hypotheses instead of dozens and commission software for jobs too small to justify a human engineer. Entire categories of cognitive work that no company purchases today may become normal operating expenses. 
 
-This is the Jevon's effect applied to intelligence. But the analogy understates the case, I highly doubt the demand for thinking is anywhere near a natural limit or even that such a limit exists.
+This is the Jevon's effect applied to intelligence. But the analogy understates the case, I highly doubt the demand for thinking is anywhere near a natural limit or even that such a limit exists. 
 
 The number of “workers replaced” may eventually be less useful than the volume of machine cognition consumed. Consider how we do not measure cloud computing's addressable market today by counting the server rooms AWS replaced.
 
@@ -84,7 +84,7 @@ At $2 trillion, a tail allocation of roughly two percent seems appropriate, beca
 
 The disciplined strategy seems obvious: let the IPO dust settle, wait for the multiple to compress and buy once there is clear evidence that recursive research acceleration is underway. 
 
-Normally, I would. Space X has a similar tail and I ignored that IPO.
+Normally, I would. Space X has a similar tail outcome and I ignored that IPO.
 
 The risk with Anthropic is that the evidence arrives before an attractive entry price ever does.
 
@@ -100,7 +100,7 @@ The investment only works as exposure to a narrower possibility: Anthropic reach
 
 The thesis would break if Anthropic fell materially behind and failed to recover, if frontier models became interchangeable, or if better AI researchers did not accelerate their own development. A lower share price would not compensate for any of those failures, and I will happily exit.
 
-I am not paying $2 trillion because I know Anthropic will win. I are paying for the possibility that, if it does, much of what I already own may no longer mean what I thought it did.
+I am not paying $2 trillion because I know Anthropic will win. I am paying for the possibility that, if it does, much of what I already own may no longer mean what I thought it did.
 
 ---
 
