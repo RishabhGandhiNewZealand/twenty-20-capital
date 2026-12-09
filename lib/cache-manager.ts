@@ -52,7 +52,7 @@ interface CacheEntry<T> {
 class CacheManager extends EventEmitter {
   private cache: NodeCache
   private keyVersions: Map<string, number>
-  private refreshCallbacks: Map<string, () => Promise<any>>
+  private refreshCallbacks: Map<string, { fetch: () => Promise<any>; ttl?: number }>
   private refreshInProgress: Set<string>
 
   constructor(options: CacheOptions = {}) {
@@ -114,7 +114,11 @@ class CacheManager extends EventEmitter {
         // Update access metadata
         entry.lastAccessed = new Date()
         entry.accessCount++
-        this.cache.set(versionedKey, entry)
+        const expiresAt = this.cache.getTtl(versionedKey)
+        const remainingMs = expiresAt === undefined ? 0 : expiresAt - Date.now()
+        if (expiresAt === 0 || remainingMs > 0) {
+          this.cache.set(versionedKey, entry, Math.max(0, remainingMs) / 1000)
+        }
 
         logger.debug(`Cache hit for key: ${key} (v${entry.version})`)
         return entry
@@ -181,8 +185,8 @@ class CacheManager extends EventEmitter {
   /**
    * Register a callback to refresh cache data
    */
-  registerRefreshCallback(key: string, callback: () => Promise<any>): void {
-    this.refreshCallbacks.set(key, callback)
+  registerRefreshCallback(key: string, callback: () => Promise<any>, ttl?: number): void {
+    this.refreshCallbacks.set(key, { fetch: callback, ttl })
     logger.info(`Refresh callback registered for key: ${key}`)
   }
 
@@ -211,10 +215,10 @@ class CacheManager extends EventEmitter {
       setImmediate(async () => {
         try {
           const startTime = Date.now()
-          const data = await callback()
+          const data = await callback.fetch()
           const duration = Date.now() - startTime
 
-          await this.set(key, data)
+          await this.set(key, data, callback.ttl)
 
           logger.info(`Cache refreshed for key: ${key} in ${duration}ms`)
         } catch (error) {

@@ -12,9 +12,11 @@ import yahooFinance from './yahoo-finance'
 import { logger } from './logger'
 import { FALLBACK_USD_TO_NZD_RATE } from './constants'
 import { calculatePortfolioData } from './portfolio'
-import { TradeRecord } from '@/types/portfolio'
+import { CurrentPortfolioData, TradeRecord } from '@/types/portfolio'
 import { revalidateTag } from 'next/cache'
 import { CACHE_TAGS } from '@/lib/cache-config'
+import { PORTFOLIO_QUOTE_REFRESH_SECONDS } from './portfolio-quote-freshness'
+import { getPortfolioQuotes } from './portfolio-quotes'
 import {
   CASH_NAME,
   CASH_SYMBOL,
@@ -36,14 +38,6 @@ interface PortfolioHistory {
   firstTransactionDate: string | null
 }
 
-interface PortfolioCurrentData {
-  holdings: any[]
-  exitedPositions: any[]
-  summary: any
-  firstTransactionDate: string | null
-  lastUpdated: string
-}
-
 interface PortfolioComposition {
   compositions: any[]
   lastUpdated: string
@@ -52,7 +46,7 @@ interface PortfolioComposition {
 // Cache TTL configuration (in seconds)
 const CACHE_TTL = {
   PORTFOLIO_HISTORY: 1200, // 20 minutes
-  PORTFOLIO_CURRENT: 1200, // 20 minutes
+  PORTFOLIO_CURRENT: PORTFOLIO_QUOTE_REFRESH_SECONDS,
   PORTFOLIO_COMPOSITION: 1200, // 20 minutes
   STOCK_PRICES: 300, // 5 minutes for more volatile data
   TRADE_DATA: 1200, // 20 minutes
@@ -378,43 +372,21 @@ export async function getCachedPortfolioHistory(): Promise<PortfolioHistory> {
   )
 }
 
-/**
- * Get current price for a ticker
- */
-async function getCurrentPrice(ticker: string): Promise<number> {
-  try {
-    const quote = await yahooFinance.quote(ticker)
-    return (quote as any).regularMarketPrice || 0
-  } catch (error) {
-    logger.error(`Error fetching current price for ${ticker}:`, error)
-    return 0
-  }
-}
-
-/**
- * Get current USD/NZD exchange rate
- */
-async function getCurrentUSDNZDRate(): Promise<number> {
-  try {
-    const quote = await yahooFinance.quote('NZDUSD=X')
-    return 1 / ((quote as any).regularMarketPrice || 0.606)
-  } catch (error) {
-    logger.error('Error fetching USD/NZD rate:', error)
-    return FALLBACK_USD_TO_NZD_RATE
-  }
-}
-
-async function calculateCurrentPortfolioData(): Promise<PortfolioCurrentData> {
-  const [exchangeRate, trades] = await Promise.all([getCurrentUSDNZDRate(), getPublicPortfolioTrades()])
+async function calculateCurrentPortfolioData(): Promise<CurrentPortfolioData> {
+  const trades = await getPublicPortfolioTrades()
   const { holdings, exitedPositions } = calculatePortfolioData(trades)
-  const tickers = holdings.map(h => h.symbol)
+  const tickers = holdings.map(holding => holding.symbol.trim().toUpperCase())
+  const quotes = await getPortfolioQuotes([...tickers, 'NZDUSD=X', 'VT'])
+  const fxQuote = quotes.get('NZDUSD=X')!
+  const benchmarkQuote = quotes.get('VT')!
+  const exchangeRate = 1 / fxQuote.price
+  const valuationQuotes = tickers.map(ticker => quotes.get(ticker)!)
+  if (holdings.some(holding => holding.instrumentCurrency === 'USD')) valuationQuotes.push(fxQuote)
+  const quotesAsOf = valuationQuotes.map(quote => quote.asOf).sort()[0] ?? null
 
-  logger.info(`Fetching current prices for ${tickers.length} tickers in parallel...`)
-  const prices = await Promise.all(tickers.map(ticker => getCurrentPrice(ticker)))
-  const priceMap = new Map<string, number>(tickers.map((ticker, i) => [ticker, prices[i]]))
-
-  const enrichedHoldings: any[] = holdings.map(holding => {
-    const currentPrice = priceMap.get(holding.symbol) || 0
+  const enrichedHoldings: CurrentPortfolioData['holdings'] = holdings.map((holding, index) => {
+    const quote = quotes.get(tickers[index])!
+    const currentPrice = quote.price
     const isUSD = holding.instrumentCurrency === 'USD'
     const currentValueNZD = holding.totalShares * currentPrice * (isUSD ? exchangeRate : 1)
     const costBasisNZD = holding.totalShares * holding.avgPriceNZD
@@ -446,6 +418,8 @@ async function calculateCurrentPortfolioData(): Promise<PortfolioCurrentData> {
       gainNative,
       gainPercentNative: isNaN(gainPercentNative) ? 0 : gainPercentNative,
       isCash: false,
+      quoteAsOf: quote.asOf,
+      quoteStale: quote.stale,
     }
   })
 
@@ -465,6 +439,8 @@ async function calculateCurrentPortfolioData(): Promise<PortfolioCurrentData> {
       gainNative: 0,
       gainPercentNative: 0,
       isCash: true,
+      quoteAsOf: null,
+      quoteStale: false,
     })
   }
 
@@ -476,8 +452,7 @@ async function calculateCurrentPortfolioData(): Promise<PortfolioCurrentData> {
 
   // Calculate contributed capital and the VT benchmark using the same cash ledger.
   const { sp500Shares, currentCostBasis } = await calculateSP500Benchmark(trades, exchangeRate)
-  const currentSpyPrice = await getCurrentPrice('VT')
-  const sp500ValueUSD = sp500Shares * currentSpyPrice
+  const sp500ValueUSD = sp500Shares * benchmarkQuote.price
   const sp500Value = sp500ValueUSD * exchangeRate
   const totalGain = totalValue - currentCostBasis
   const totalGainPercent = currentCostBasis > 0 ? (totalGain / currentCostBasis) * 100 : 0
@@ -500,13 +475,15 @@ async function calculateCurrentPortfolioData(): Promise<PortfolioCurrentData> {
       exchangeRate,
     },
     lastUpdated: new Date().toISOString(),
+    quotesAsOf,
+    quotesStale: valuationQuotes.some(quote => quote.stale) || benchmarkQuote.stale || fxQuote.stale,
   }
 }
 
 /**
  * Get cached current portfolio data
  */
-export async function getCachedPortfolioCurrentData(): Promise<PortfolioCurrentData> {
+export async function getCachedPortfolioCurrentData(): Promise<CurrentPortfolioData> {
   return cacheManager.getOrSet(
     CacheKey.PORTFOLIO_CURRENT,
     calculateCurrentPortfolioData,
@@ -530,7 +507,7 @@ export async function getCachedPortfolioComposition(): Promise<PortfolioComposit
         name: h.name,
         value: h.currentValueNZD,
         percentage: totalValue > 0 ? (h.currentValueNZD / totalValue) * 100 : 0,
-        color: h.color || '#000000',
+        color: '#000000',
       }))
 
       // Sort by percentage descending
@@ -553,7 +530,11 @@ export function registerPortfolioCacheRefreshCallbacks(): void {
   cacheManager.registerRefreshCallback(CacheKey.PORTFOLIO_HISTORY, calculatePortfolioHistory)
 
   // Register refresh callback for current portfolio (use the same logic as the cache getter)
-  cacheManager.registerRefreshCallback(CacheKey.PORTFOLIO_CURRENT, calculateCurrentPortfolioData)
+  cacheManager.registerRefreshCallback(
+    CacheKey.PORTFOLIO_CURRENT,
+    calculateCurrentPortfolioData,
+    CACHE_TTL.PORTFOLIO_CURRENT
+  )
 
   // Register refresh callback for portfolio composition
   cacheManager.registerRefreshCallback(CacheKey.PORTFOLIO_COMPOSITION, async () => {
@@ -564,7 +545,7 @@ export function registerPortfolioCacheRefreshCallbacks(): void {
       name: h.name,
       value: h.currentValueNZD,
       percentage: totalValue > 0 ? (h.currentValueNZD / totalValue) * 100 : 0,
-      color: h.color || '#000000',
+      color: '#000000',
     }))
 
     compositions.sort((a, b) => b.percentage - a.percentage)

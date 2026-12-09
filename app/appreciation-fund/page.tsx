@@ -1,226 +1,23 @@
 'use client'
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { DollarSign, TrendingUp, ChartLine, Loader2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { ExitedPosition } from '@/types/portfolio'
+import { Loader2 } from 'lucide-react'
 import { PortfolioChart } from '@/components/portfolio-chart'
 import { PortfolioHorizontalBarChart } from '@/components/portfolio-horizontal-bar-chart'
 import { PortfolioHoldingLogo } from '@/components/portfolio-holding-logo'
 import { getLogoUrl } from '@/lib/company-utils'
-import { getElapsedYears } from '@/lib/constants'
-import {
-  calculateCAGRFromGainPercent,
-  formatPercentage,
-  formatCurrency,
-  calculateTimeWeightedReturn,
-  calculateCAGRFromTotalReturn,
-} from '@/lib/financial-calculations'
+import { usePublicPortfolio } from '@/hooks/use-public-portfolio'
+import { calculateCAGRFromGainPercent, formatPercentage } from '@/lib/financial-calculations'
+import { formatPortfolioQuoteTime } from '@/lib/portfolio-quote-freshness'
 import { formatNumber, formatDate, formatCurrencyWithDecimals } from '@/lib/format-utils'
 import { useAnonymization } from '@/contexts/AnonymizationContext'
-import { maskCurrency, maskShares, maskValue } from '@/lib/anonymization-utils'
-
-interface CurrentHolding {
-  symbol: string
-  name: string
-  shares: number
-  currentPrice: number
-  currentValueNZD: number
-  costBasisNZD: number
-  gainNZD: number
-  gainPercent: number
-  allocation: number
-  currency: string
-  avgPriceUSD?: number
-  gainNative?: number
-  gainPercentNative?: number
-  isCash?: boolean
-}
-
-interface PortfolioSummary {
-  totalValueNZD: number
-  totalCostBasisNZD: number
-  totalGainNZD: number
-  totalGainPercent: number
-  cashPositionNZD?: number
-  sp500Value: number
-  sp500GainNZD: number
-  sp500GainPercent: number
-  exchangeRate: number
-}
-
-function createPortfolioStats(
-  portfolioValue: string,
-  portfolioCAGR: number,
-  sp500CAGR: number,
-  subtitle: string = 'Current portfolio value',
-  isAnonymized: boolean = false
-) {
-  return [
-    {
-      title: 'Portfolio Value (NZD)',
-      value: isAnonymized ? 'NZ$***' : portfolioValue,
-      subtitle: subtitle,
-      icon: DollarSign,
-    },
-    {
-      title: 'Portfolio Yearly CAGR',
-      value: formatPercentage(isNaN(portfolioCAGR) ? 0 : portfolioCAGR),
-      description: 'Total Value Returns since inception',
-      icon: TrendingUp,
-    },
-    {
-      title: 'VT Yearly CAGR',
-      value: formatPercentage(isNaN(sp500CAGR) ? 0 : sp500CAGR),
-      description: 'VT Total World return since inception (NZD)',
-      icon: ChartLine,
-    },
-  ]
-}
+import { maskCurrency, maskShares } from '@/lib/anonymization-utils'
 
 export default function HomePage() {
-  const [holdings, setHoldings] = useState<CurrentHolding[]>([])
-  const [exitedPositions, setExitedPositions] = useState<ExitedPosition[]>([])
-  const [summary, setSummary] = useState<PortfolioSummary | null>(null)
-  const [firstTransactionDate, setFirstTransactionDate] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
   const { isAnonymized } = useAnonymization()
-  const [portfolioStats, setPortfolioStats] = useState(
-    createPortfolioStats('Loading...', 0, 0, 'Calculating current value', isAnonymized)
-  )
-
-  useEffect(() => {
-    const fetchPortfolioData = async () => {
-      try {
-        const timestamp = Date.now()
-        const [currentResponse, historyResponse] = await Promise.all([
-          fetch(`/api/portfolio-current?t=${timestamp}`, { cache: 'no-store' }),
-          fetch(`/api/portfolio-history?t=${timestamp}`, { cache: 'no-store' }).catch(error => {
-            console.error('Failed to fetch portfolio history:', error)
-            return null
-          }),
-        ])
-
-        if (!currentResponse.ok) {
-          throw new Error('Failed to load portfolio data')
-        }
-        const currentData = await currentResponse.json()
-
-        setHoldings(currentData.holdings)
-        setSummary(currentData.summary)
-        setExitedPositions(currentData.exitedPositions || [])
-
-        console.log('Rish portfolio - current data:', currentData)
-        console.log('Rish portfolio - exited positions:', currentData.exitedPositions)
-
-        const historyData = historyResponse?.ok ? await historyResponse.json() : null
-        setFirstTransactionDate(
-          historyData?.history?.length ? historyData.firstTransactionDate : currentData.firstTransactionDate
-        )
-        if (historyData?.history?.length) {
-          const latestHistory = historyData.history[historyData.history.length - 1]
-
-          const updatedSummary = {
-            ...currentData.summary,
-            totalValueNZD: latestHistory.portfolioValue,
-            totalCostBasisNZD: latestHistory.costBasis,
-            totalGainNZD: latestHistory.portfolioValue - latestHistory.costBasis,
-            totalGainPercent:
-              latestHistory.costBasis > 0
-                ? ((latestHistory.portfolioValue - latestHistory.costBasis) /
-                    latestHistory.costBasis) *
-                  100
-                : 0,
-            sp500Value: latestHistory.sp500Value,
-            sp500GainNZD: latestHistory.sp500Value - latestHistory.costBasis,
-            sp500GainPercent:
-              latestHistory.costBasis > 0
-                ? ((latestHistory.sp500Value - latestHistory.costBasis) /
-                    latestHistory.costBasis) *
-                  100
-                : 0,
-          }
-          setSummary(updatedSummary)
-
-          const formattedValue = formatCurrency(latestHistory.portfolioValue)
-
-          // Calculate CAGR using Time-Weighted Return (TWR)
-          const yearsSinceInception = getElapsedYears(
-            historyData.firstTransactionDate,
-            latestHistory.date
-          )
-
-          // Calculate TWR for portfolio
-          const portfolioTWR = calculateTimeWeightedReturn(historyData.history)
-          const portfolioCAGR = calculateCAGRFromTotalReturn(portfolioTWR, yearsSinceInception)
-
-          // Calculate TWR for VT (legacy sp500Value field retained for API compatibility)
-          const sp500History = historyData.history.map((h: any) => ({
-            date: h.date,
-            portfolioValue: h.sp500Value,
-            costBasis: h.costBasis,
-          }))
-          const sp500TWR = calculateTimeWeightedReturn(sp500History)
-          const sp500CAGR = calculateCAGRFromTotalReturn(sp500TWR, yearsSinceInception)
-
-          setPortfolioStats(
-            createPortfolioStats(
-              formattedValue,
-              portfolioCAGR,
-              sp500CAGR,
-              'Current portfolio value',
-              isAnonymized
-            )
-          )
-        } else {
-          const { totalValueNZD, totalGainPercent, sp500GainPercent } = currentData.summary
-
-          const formattedValue = formatCurrency(totalValueNZD)
-
-          // Calculate CAGR from the gain percentages (fallback method)
-          const yearsSinceInception = getElapsedYears(
-            currentData.firstTransactionDate,
-            currentData.lastUpdated
-          )
-          const portfolioCAGR = calculateCAGRFromGainPercent(
-            isNaN(totalGainPercent) ? 0 : totalGainPercent,
-            yearsSinceInception
-          )
-          const sp500CAGR = calculateCAGRFromGainPercent(
-            isNaN(sp500GainPercent) ? 0 : sp500GainPercent,
-            yearsSinceInception
-          )
-
-          setPortfolioStats(
-            createPortfolioStats(
-              formattedValue,
-              portfolioCAGR,
-              sp500CAGR,
-              'Current portfolio value',
-              isAnonymized
-            )
-          )
-        }
-      } catch (error) {
-        setPortfolioStats(prev =>
-          prev.map((stat, index) =>
-            index === 0
-              ? {
-                  ...stat,
-                  value: 'Error',
-                  subtitle: 'Failed to load portfolio data',
-                  description: undefined,
-                }
-              : stat
-          )
-        )
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchPortfolioData()
-  }, [isAnonymized])
+  const {
+    holdings, exitedPositions, summary, portfolioStats, quoteStatus, loading, unavailable, firstTransactionDate,
+  } = usePublicPortfolio(isAnonymized)
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -240,6 +37,9 @@ export default function HomePage() {
 
         <div className="mb-6 sm:mb-8">
           <PortfolioChart portfolioStats={portfolioStats} />
+          {quoteStatus && (
+            <p role="status" className="mt-2 text-sm text-gray-600">{quoteStatus}</p>
+          )}
         </div>
 
         {!loading && (
@@ -263,7 +63,7 @@ export default function HomePage() {
               </div>
             ) : holdings.length === 0 ? (
               <div className="text-center py-8">
-                <div className="text-gray-500">No holdings found</div>
+                <div className="text-gray-500">{unavailable ? 'Holdings unavailable' : 'No holdings found'}</div>
               </div>
             ) : (
               <>
@@ -311,7 +111,12 @@ export default function HomePage() {
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                             {holding.isCash
                               ? '—'
-                              : formatCurrencyWithDecimals(holding.currentPrice, holding.currency)}
+                              : (
+                                <span title={holding.quoteAsOf ? formatPortfolioQuoteTime(holding.quoteAsOf) : undefined}>
+                                  {formatCurrencyWithDecimals(holding.currentPrice, holding.currency)}
+                                  {holding.quoteStale && <span className="ml-1 text-xs text-amber-700">Stale</span>}
+                                </span>
+                              )}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                             {holding.isCash
@@ -498,7 +303,12 @@ export default function HomePage() {
                           <div className="font-medium">
                             {holding.isCash
                               ? 'NZD'
-                              : formatCurrencyWithDecimals(holding.currentPrice, holding.currency)}
+                              : (
+                                <span title={holding.quoteAsOf ? formatPortfolioQuoteTime(holding.quoteAsOf) : undefined}>
+                                  {formatCurrencyWithDecimals(holding.currentPrice, holding.currency)}
+                                  {holding.quoteStale && <span className="ml-1 text-xs text-amber-700">Stale</span>}
+                                </span>
+                              )}
                           </div>
                         </div>
                         <div>
