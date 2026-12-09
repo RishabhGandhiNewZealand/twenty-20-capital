@@ -50,4 +50,43 @@ export interface PortfolioSummary {
   exitedPositions: ExitedPosition[]
   totalValueNZD: number
   lastUpdated: string
-} 
+}
+
+export interface CurrentPortfolioHolding {
+  symbol: string
+  name: string
+  shares: number
+  currentPrice: number
+  currentValueNZD: number
+  costBasisNZD: number
+  gainNZD: number
+  gainPercent: number
+  allocation: number
+  currency: string
+  avgPriceUSD?: number
+  gainNative?: number
+  gainPercentNative?: number
+  isCash: boolean
+  quoteAsOf: string | null
+  quoteStale: boolean
+}
+
+export interface CurrentPortfolioData {
+  holdings: CurrentPortfolioHolding[]
+  exitedPositions: ExitedPosition[]
+  summary: {
+    totalValueNZD: number
+    totalCostBasisNZD: number
+    totalGainNZD: number
+    totalGainPercent: number
+    cashPositionNZD: number
+    sp500Value: number
+    sp500GainNZD: number
+    sp500GainPercent: number
+    exchangeRate: number
+  }
+  firstTransactionDate: string | null
+  lastUpdated: string
+  quotesAsOf: string | null
+  quotesStale: boolean
+}
