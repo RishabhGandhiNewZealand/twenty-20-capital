@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
+import { calculateTradeValueNZD } from "@/lib/portfolio-cash"
 import { TradeRecord } from "@/types/portfolio"
 import {
   Dialog,
@@ -40,29 +41,34 @@ export default function TradeFormModal({ trade, onSave, onClose }: TradeFormModa
     instrumentCurrency: trade?.instrumentCurrency || "USD",
     brokerage: trade?.brokerage || 0,
     brokerageCurrency: trade?.brokerageCurrency || "USD",
-    exchRate: trade?.exchRate || 1,
+    exchRate: trade?.exchRate || 0,
     value: trade?.value || 0,
   })
 
   const [errors, setErrors] = useState<Partial<Record<keyof TradeRecord, string>>>({})
 
-  // Calculate value when qty or price changes
-  useEffect(() => {
-    // Exchange rate is NZD to USD (e.g., 0.59 means 1 NZD = 0.59 USD)
-    // To convert USD to NZD, we divide by the exchange rate
-    const baseValue = formData.qty * formData.price
-    const valueInNZD = formData.instrumentCurrency === 'NZD' 
-      ? baseValue 
-      : baseValue / formData.exchRate
-    const brokerageInNZD = formData.brokerageCurrency === 'NZD'
-      ? formData.brokerage
-      : formData.brokerage / formData.exchRate
-    const calculatedValue = valueInNZD + brokerageInNZD
-    setFormData(prev => ({ ...prev, value: parseFloat(calculatedValue.toFixed(2)) }))
-  }, [formData.qty, formData.price, formData.exchRate, formData.brokerage, formData.instrumentCurrency, formData.brokerageCurrency])
+  const rateCurrency = formData.instrumentCurrency === "NZD" && formData.brokerage
+    ? formData.brokerageCurrency
+    : formData.instrumentCurrency
+  const hasSeparateFeeCurrency = formData.brokerage !== 0 &&
+    formData.instrumentCurrency !== "NZD" && formData.brokerageCurrency !== "NZD" &&
+    formData.brokerageCurrency !== formData.instrumentCurrency
+  const exchangeRate = rateCurrency === "NZD" ? 1 : formData.exchRate
+  const calculatedValue = hasSeparateFeeCurrency || exchangeRate <= 0
+    ? undefined
+    : Number(calculateTradeValueNZD({ ...formData, exchRate: exchangeRate }).toFixed(2))
 
   const handleInputChange = (field: keyof TradeRecord, value: any) => {
-    setFormData(prev => ({ ...prev, [field]: value }))
+    setFormData(prev => ({
+      ...prev,
+      [field]: value,
+      ...(field === "instrumentCurrency" && value !== prev.instrumentCurrency
+        ? { exchRate: 0 }
+        : {}),
+      ...(field === "instrumentCurrency" && prev.brokerageCurrency === prev.instrumentCurrency
+        ? { brokerageCurrency: value }
+        : {}),
+    }))
     // Clear error for this field
     setErrors(prev => ({ ...prev, [field]: undefined }))
   }
@@ -75,7 +81,7 @@ export default function TradeFormModal({ trade, onSave, onClose }: TradeFormModa
     if (!formData.date) newErrors.date = "Date is required"
     if (formData.qty <= 0) newErrors.qty = "Quantity must be greater than 0"
     if (formData.price <= 0) newErrors.price = "Price must be greater than 0"
-    if (formData.exchRate <= 0) newErrors.exchRate = "Exchange rate must be greater than 0"
+    if (exchangeRate <= 0) newErrors.exchRate = "Exchange rate must be greater than 0"
 
     setErrors(newErrors)
     return Object.keys(newErrors).length === 0
@@ -83,8 +89,8 @@ export default function TradeFormModal({ trade, onSave, onClose }: TradeFormModa
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (validate()) {
-      onSave(formData)
+    if (validate() && calculatedValue !== undefined) {
+      onSave({ ...formData, exchRate: exchangeRate, value: calculatedValue })
     }
   }
 
@@ -191,6 +197,7 @@ export default function TradeFormModal({ trade, onSave, onClose }: TradeFormModa
                   <SelectItem value="USD">USD</SelectItem>
                   <SelectItem value="NZD">NZD</SelectItem>
                   <SelectItem value="AUD">AUD</SelectItem>
+                  <SelectItem value="CAD">CAD</SelectItem>
                   <SelectItem value="EUR">EUR</SelectItem>
                   <SelectItem value="GBP">GBP</SelectItem>
                 </SelectContent>
@@ -213,6 +220,7 @@ export default function TradeFormModal({ trade, onSave, onClose }: TradeFormModa
                   <SelectItem value="NASDAQ">NASDAQ</SelectItem>
                   <SelectItem value="NZX">NZX</SelectItem>
                   <SelectItem value="ASX">ASX</SelectItem>
+                  <SelectItem value="TSX">TSX</SelectItem>
                   <SelectItem value="LSE">LSE</SelectItem>
                 </SelectContent>
               </Select>
@@ -242,6 +250,7 @@ export default function TradeFormModal({ trade, onSave, onClose }: TradeFormModa
                   <SelectItem value="USD">USD</SelectItem>
                   <SelectItem value="NZD">NZD</SelectItem>
                   <SelectItem value="AUD">AUD</SelectItem>
+                  <SelectItem value="CAD">CAD</SelectItem>
                   <SelectItem value="EUR">EUR</SelectItem>
                   <SelectItem value="GBP">GBP</SelectItem>
                 </SelectContent>
@@ -251,16 +260,17 @@ export default function TradeFormModal({ trade, onSave, onClose }: TradeFormModa
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="exchRate">Exchange Rate (NZD to {formData.instrumentCurrency}) *</Label>
+              <Label htmlFor="exchRate">Exchange Rate (NZD to {rateCurrency}) *</Label>
               <Input
                 id="exchRate"
                 type="number"
                 step="0.00000001"
-                value={formData.exchRate}
-                onChange={(e) => handleInputChange("exchRate", parseFloat(e.target.value) || 1)}
+                value={exchangeRate || ""}
+                readOnly={rateCurrency === "NZD"}
+                onChange={(e) => handleInputChange("exchRate", parseFloat(e.target.value) || 0)}
               />
               <p className="text-sm text-muted-foreground">
-                1 NZD = {formData.exchRate} {formData.instrumentCurrency}
+                1 NZD = {exchangeRate || "…"} {rateCurrency}
               </p>
               {errors.exchRate && <p className="text-sm text-destructive">{errors.exchRate}</p>}
             </div>
@@ -271,11 +281,17 @@ export default function TradeFormModal({ trade, onSave, onClose }: TradeFormModa
                 id="value"
                 type="number"
                 step="0.01"
-                value={formData.value}
+                value={calculatedValue ?? ""}
                 readOnly
                 className="bg-muted"
               />
-              <p className="text-sm text-muted-foreground">Automatically calculated</p>
+              {hasSeparateFeeCurrency ? (
+                <p className="text-sm text-destructive">
+                  Enter brokerage in NZD or {formData.instrumentCurrency} to use this exchange rate.
+                </p>
+              ) : (
+                <p className="text-sm text-muted-foreground">Automatically calculated</p>
+              )}
             </div>
           </div>
 

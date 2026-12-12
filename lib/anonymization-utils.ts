@@ -38,7 +38,9 @@ export function maskCurrency(
       maximumFractionDigits: 2,
     }).format(safe)
   }
-  return currency === 'USD' ? '$***' : 'NZ$***'
+  if (currency === 'USD') return '$***'
+  if (currency === 'NZD') return 'NZ$***'
+  return `${currency} ***`
 }
 
 /**

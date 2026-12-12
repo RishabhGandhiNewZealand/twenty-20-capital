@@ -7,23 +7,25 @@
 
 import cacheManager, { CacheKey, CacheEvent } from './cache-manager'
 import { getPublicPortfolioTrades } from './trade-data-cache'
-import { calculateDailyReturns } from './portfolioCalculations'
-import yahooFinance from './yahoo-finance'
+import {
+  calculateCapitalFlows,
+  calculateDailyCompositions,
+  calculateDailyReturns,
+} from './portfolioCalculations'
+import {
+  getCurrentValuations,
+  getHistoricalPrices,
+  getHistoricalRatesToNZD,
+  getTickerPrices,
+} from './portfolio-market-data'
 import { logger } from './logger'
-import { FALLBACK_USD_TO_NZD_RATE } from './constants'
+import { MIN_SHARE_THRESHOLD } from './constants'
+import { PORTFOLIO_QUOTE_REFRESH_SECONDS } from './portfolio-quote-freshness'
 import { calculatePortfolioData } from './portfolio'
-import { CurrentPortfolioData, TradeRecord } from '@/types/portfolio'
+import type { CurrentPortfolioData, TradeRecord } from '@/types/portfolio'
 import { revalidateTag } from 'next/cache'
 import { CACHE_TAGS } from '@/lib/cache-config'
-import { PORTFOLIO_QUOTE_REFRESH_SECONDS } from './portfolio-quote-freshness'
-import { getPortfolioQuotes } from './portfolio-quotes'
-import {
-  CASH_NAME,
-  CASH_SYMBOL,
-  calculateCashBalanceNZD,
-  getTradeValueNZD,
-  sortTradesInLedgerOrder,
-} from './portfolio-cash'
+import { CASH_NAME, CASH_SYMBOL, sortTradesInLedgerOrder } from './portfolio-cash'
 
 // Types
 interface DailyPortfolioData {
@@ -48,322 +50,52 @@ const CACHE_TTL = {
   PORTFOLIO_HISTORY: 1200, // 20 minutes
   PORTFOLIO_CURRENT: PORTFOLIO_QUOTE_REFRESH_SECONDS,
   PORTFOLIO_COMPOSITION: 1200, // 20 minutes
-  STOCK_PRICES: 300, // 5 minutes for more volatile data
-  TRADE_DATA: 1200, // 20 minutes
 }
 
-/**
- * Get historical prices for a stock with caching
- */
-async function getHistoricalPrices(
-  ticker: string,
-  startDate: Date,
-  endDate: Date
-): Promise<Map<string, number>> {
-  const cacheKey = `${CacheKey.STOCK_PRICES}:${ticker}:${startDate.toISOString().split('T')[0]}:${endDate.toISOString().split('T')[0]}`
-
-  return cacheManager.getOrSet(
-    cacheKey,
-    async () => {
-      try {
-        logger.debug(
-          `Fetching history for ${ticker} from ${startDate.toISOString()} to ${endDate.toISOString()}`
-        )
-
-        const result = await yahooFinance.chart(
-          ticker,
-          {
-            period1: startDate,
-            period2: endDate,
-            interval: '1d',
-          },
-          { validateResult: false }
-        )
-
-        const priceMap = new Map<string, number>()
-        if (result && result.quotes) {
-          logger.debug(`Got ${result.quotes.length} quotes for ${ticker}`)
-          result.quotes.forEach((quote: any) => {
-            const price =
-              ticker === 'VT' ? (quote.adjclose ?? quote.adjClose ?? quote.close) : quote.close
-            if (price !== null && price !== undefined) {
-              const dateStr = quote.date.toISOString().split('T')[0]
-              priceMap.set(dateStr, price)
-            }
-          })
-        }
-
-        return priceMap
-      } catch (error) {
-        logger.error(`Error fetching prices for ${ticker}:`, error)
-        return new Map()
-      }
-    },
-    CACHE_TTL.STOCK_PRICES
-  )
+async function loadHistoricalMarketData(trades: TradeRecord[], start: Date, end: Date) {
+  const tickers =
+    start.getTime() === end.getTime()
+      ? calculatePortfolioData(trades, MIN_SHARE_THRESHOLD).holdings.map(h => h.symbol)
+      : [...new Set(trades.map(t => t.code))]
+  const currencies = trades.map(t => t.instrumentCurrency)
+  const [prices, rates] = await Promise.all([
+    getTickerPrices(tickers, start, end),
+    getHistoricalRatesToNZD(['USD', ...currencies], trades, start, end),
+  ])
+  return { prices, rates }
 }
 
-/**
- * Get USD/NZD exchange rate with caching
- */
-async function getUSDNZDRate(startDate: Date, endDate: Date): Promise<Map<string, number>> {
-  const cacheKey = `${CacheKey.STOCK_PRICES}:USDNZD:${startDate.toISOString().split('T')[0]}:${endDate.toISOString().split('T')[0]}`
-
-  return cacheManager.getOrSet(
-    cacheKey,
-    async () => {
-      try {
-        logger.debug(
-          `Fetching USD/NZD exchange rate from ${startDate.toISOString()} to ${endDate.toISOString()}`
-        )
-
-        const result = await yahooFinance.chart(
-          'NZDUSD=X',
-          {
-            period1: startDate,
-            period2: endDate,
-            interval: '1d',
-          },
-          { validateResult: false }
-        )
-
-        const rateMap = new Map<string, number>()
-        if (result && result.quotes) {
-          logger.debug(`Got ${result.quotes.length} exchange rate quotes`)
-          result.quotes.forEach((quote: any) => {
-            if (quote.close !== null && quote.close !== undefined) {
-              const dateStr = quote.date.toISOString().split('T')[0]
-              // Convert NZD/USD to USD/NZD by inverting
-              rateMap.set(dateStr, 1 / quote.close)
-            }
-          })
-        }
-
-        return rateMap
-      } catch (error) {
-        logger.error('Error fetching USD/NZD rate:', error)
-        // Return fallback rate
-        const rateMap = new Map<string, number>()
-        const currentDate = new Date(startDate)
-        while (currentDate <= endDate) {
-          const dateStr = currentDate.toISOString().split('T')[0]
-          rateMap.set(dateStr, FALLBACK_USD_TO_NZD_RATE)
-          currentDate.setDate(currentDate.getDate() + 1)
-        }
-        return rateMap
-      }
-    },
-    CACHE_TTL.STOCK_PRICES
-  )
-}
-
-/**
- * Fill forward missing dates in price data
- */
-function fillMissingDates(
-  priceMap: Map<string, number>,
-  startDate: Date,
-  endDate: Date
-): Map<string, number> {
-  const filledMap = new Map<string, number>()
-  const currentDate = new Date(startDate)
-  let lastPrice: number | null = null
-
-  while (currentDate <= endDate) {
-    const dateStr = currentDate.toISOString().split('T')[0]
-
-    if (priceMap.has(dateStr)) {
-      lastPrice = priceMap.get(dateStr)!
-      filledMap.set(dateStr, lastPrice)
-    } else if (lastPrice !== null) {
-      filledMap.set(dateStr, lastPrice)
-    }
-
-    currentDate.setDate(currentDate.getDate() + 1)
-  }
-
-  return filledMap
-}
-
-/**
- * Get the nearest available price from a price map (for trade dates)
- */
-function getNearestPrice(
-  dateStr: string,
-  priceMap: Map<string, number>,
-  lookbackDays: number = 5
-): number {
-  // First try the exact date
-  if (priceMap.has(dateStr)) {
-    return priceMap.get(dateStr)!
-  }
-
-  // Look for the nearest price within lookback days
-  const targetDate = new Date(dateStr)
-  for (let i = 1; i <= lookbackDays; i++) {
-    // Try past dates first (more conservative for purchases)
-    const pastDate = new Date(targetDate)
-    pastDate.setDate(pastDate.getDate() - i)
-    const pastDateStr = pastDate.toISOString().split('T')[0]
-    if (priceMap.has(pastDateStr)) {
-      return priceMap.get(pastDateStr)!
-    }
-
-    // Try future dates
-    const futureDate = new Date(targetDate)
-    futureDate.setDate(futureDate.getDate() + i)
-    const futureDateStr = futureDate.toISOString().split('T')[0]
-    if (priceMap.has(futureDateStr)) {
-      return priceMap.get(futureDateStr)!
-    }
-  }
-
-  return 0
-}
-
-/**
- * Calculate VT Total World benchmark shares using historical prices
- */
-async function calculateSP500Benchmark(
-  trades: TradeRecord[],
-  exchangeRate: number
-): Promise<{ sp500Shares: number; currentCostBasis: number }> {
-  if (!trades || trades.length === 0) {
-    return { sp500Shares: 0, currentCostBasis: 0 }
-  }
-
-  const sortedTrades = sortTradesInLedgerOrder(trades)
-
-  // Get date range for VT prices
-  const startDate = new Date(sortedTrades[0].date)
-  const endDate = new Date(sortedTrades[sortedTrades.length - 1].date)
-
-  // Fetch historical VT prices
-  const spyPrices = await getHistoricalPrices('VT', startDate, endDate)
-
-  let sp500Shares = 0
-  let currentCostBasis = 0
-  let soldCapitalAvailable = 0
-
-  for (const trade of sortedTrades) {
-    const tradeValueNZD = getTradeValueNZD(trade)
-
-    if (trade.type === 'Buy') {
-      if (soldCapitalAvailable >= tradeValueNZD) {
-        soldCapitalAvailable -= tradeValueNZD
-      } else {
-        const newCapital = tradeValueNZD - soldCapitalAvailable
-        currentCostBasis += newCapital
-        soldCapitalAvailable = 0
-
-        // Use the actual historical VT price for this trade date
-        const spyPriceUSD = getNearestPrice(trade.date, spyPrices)
-        if (spyPriceUSD > 0) {
-          const spyPriceNZD = spyPriceUSD * exchangeRate
-          sp500Shares += newCapital / spyPriceNZD
-        } else {
-          logger.warn(
-            `No VT price found for trade date ${trade.date}, skipping benchmark calculation for this trade`
-          )
-        }
-      }
-    } else if (trade.type === 'Sell') {
-      soldCapitalAvailable += tradeValueNZD
-    }
-  }
-
-  return { sp500Shares, currentCostBasis }
-}
-
-/**
- * Calculate portfolio history with caching
- */
-async function calculatePortfolioHistory(): Promise<PortfolioHistory> {
-  try {
-    // Fetch cached trade data - ADMIN ONLY
-    const trades = await getPublicPortfolioTrades()
-
-    if (!trades || trades.length === 0) {
-      logger.warn('No trade data found for portfolio history')
-      return { history: [], firstTransactionDate: null }
-    }
-
-    // Sort trades by date
-    trades.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-
-    // Get date range
-    const firstTransactionDate = trades[0].date
-    const startDate = new Date(firstTransactionDate)
-    const endDate = new Date()
-
-    logger.info('Portfolio history calculation started')
-    logger.debug('Date range:', { start: startDate.toISOString(), end: endDate.toISOString() })
-    logger.debug('Number of trades:', trades.length)
-
-    // Get unique tickers and currencies
-    const tickers = [...new Set(trades.map(t => t.code))]
-    const needsExchangeRate = trades.some(t => t.instrumentCurrency === 'USD')
-
-    logger.debug('Unique tickers:', tickers)
-    logger.debug('Needs exchange rate:', needsExchangeRate)
-
-    logger.info(`Fetching historical data for ${tickers.length} tickers in parallel...`)
-    const priceDataResults = await Promise.all(
-      tickers.map(async ticker => ({
-        ticker,
-        prices: await getHistoricalPrices(ticker, startDate, endDate),
-      }))
-    )
-
-    const tickerPrices = new Map<string, Map<string, number>>()
-    priceDataResults.forEach(({ ticker, prices }) => tickerPrices.set(ticker, prices))
-
-    // Fetch exchange rate and VT prices in parallel
-    const [exchangeRates, spyPrices] = await Promise.all([
-      needsExchangeRate
-        ? getUSDNZDRate(startDate, endDate)
-        : Promise.resolve(new Map<string, number>()),
-      getHistoricalPrices('VT', startDate, endDate),
-    ])
-
-    logger.info('Filling missing dates...')
-
-    // Fill forward missing prices
-    const filledPrices = new Map<string, Map<string, number>>()
-    tickers.forEach(ticker => {
-      const prices = tickerPrices.get(ticker) || new Map()
-      filledPrices.set(ticker, fillMissingDates(prices, startDate, endDate))
-    })
-
-    const filledExchangeRates = fillMissingDates(exchangeRates, startDate, endDate)
-    const filledSpyPrices = fillMissingDates(spyPrices, startDate, endDate)
-
-    logger.info('Calculating daily portfolio values...')
-
-    // Calculate daily portfolio values
-    const dailyData = calculateDailyReturns(
-      trades,
-      filledPrices,
-      filledExchangeRates,
-      filledSpyPrices,
-      startDate,
-      endDate
-    )
-
-    logger.info(
-      `Portfolio history calculation completed. Generated ${dailyData.length} daily data points`
-    )
-
-    return { history: dailyData, firstTransactionDate }
-  } catch (error) {
-    logger.error('Error calculating portfolio history:', error)
-    throw error
+export async function getPortfolioHistoryForTrades(
+  records: TradeRecord[]
+): Promise<PortfolioHistory> {
+  const trades = sortTradesInLedgerOrder(records)
+  if (!trades.length) return { history: [], firstTransactionDate: null }
+  const firstTransactionDate = trades[0].date
+  const start = new Date(firstTransactionDate)
+  const end = new Date()
+  const [{ prices, rates }, vtPrices] = await Promise.all([
+    loadHistoricalMarketData(trades, start, end),
+    getHistoricalPrices('VT', start, end),
+  ])
+  return {
+    firstTransactionDate,
+    history: calculateDailyReturns(trades, prices, rates, vtPrices, start, end),
   }
 }
 
-/**
- * Get cached portfolio history
- */
+export async function getPortfolioCompositionsForTrades(records: TradeRecord[], date?: string) {
+  const trades = sortTradesInLedgerOrder(date ? records.filter(t => t.date <= date) : records)
+  if (!trades.length) return {}
+  const start = new Date(date ?? trades[0].date)
+  const end = date ? start : new Date()
+  const { prices, rates } = await loadHistoricalMarketData(trades, start, end)
+  return calculateDailyCompositions(trades, prices, rates, start, end)
+}
+
+async function calculatePortfolioHistory() {
+  return getPortfolioHistoryForTrades(await getPublicPortfolioTrades())
+}
+
 export async function getCachedPortfolioHistory(): Promise<PortfolioHistory> {
   return cacheManager.getOrSet(
     CacheKey.PORTFOLIO_HISTORY,
@@ -372,64 +104,37 @@ export async function getCachedPortfolioHistory(): Promise<PortfolioHistory> {
   )
 }
 
-async function calculateCurrentPortfolioData(): Promise<CurrentPortfolioData> {
-  const trades = await getPublicPortfolioTrades()
-  const { holdings, exitedPositions } = calculatePortfolioData(trades)
-  const tickers = holdings.map(holding => holding.symbol.trim().toUpperCase())
-  const quotes = await getPortfolioQuotes([...tickers, 'NZDUSD=X', 'VT'])
-  const fxQuote = quotes.get('NZDUSD=X')!
-  const benchmarkQuote = quotes.get('VT')!
-  const exchangeRate = 1 / fxQuote.price
-  const valuationQuotes = tickers.map(ticker => quotes.get(ticker)!)
-  if (holdings.some(holding => holding.instrumentCurrency === 'USD')) valuationQuotes.push(fxQuote)
-  const quotesAsOf = valuationQuotes.map(quote => quote.asOf).sort()[0] ?? null
-
-  const enrichedHoldings: CurrentPortfolioData['holdings'] = holdings.map((holding, index) => {
-    const quote = quotes.get(tickers[index])!
-    const currentPrice = quote.price
-    const isUSD = holding.instrumentCurrency === 'USD'
-    const currentValueNZD = holding.totalShares * currentPrice * (isUSD ? exchangeRate : 1)
-    const costBasisNZD = holding.totalShares * holding.avgPriceNZD
-    const gainNZD = currentValueNZD - costBasisNZD
-    const gainPercent = costBasisNZD > 0 ? (gainNZD / costBasisNZD) * 100 : 0
-
-    let gainNative = gainNZD
-    let gainPercentNative = gainPercent
-
-    if (isUSD && holding.avgPriceUSD) {
-      const costBasisUSD = holding.totalShares * holding.avgPriceUSD
-      const currentValueUSD = holding.totalShares * currentPrice
-      gainNative = currentValueUSD - costBasisUSD
-      gainPercentNative = costBasisUSD > 0 ? (gainNative / costBasisUSD) * 100 : 0
-    }
-
-    return {
-      symbol: holding.symbol,
-      name: holding.name,
-      shares: holding.totalShares,
-      currentPrice,
-      currentValueNZD,
-      costBasisNZD,
-      gainNZD,
-      gainPercent: isNaN(gainPercent) ? 0 : gainPercent,
-      allocation: 0,
-      currency: holding.instrumentCurrency,
-      avgPriceUSD: holding.avgPriceUSD,
-      gainNative,
-      gainPercentNative: isNaN(gainPercentNative) ? 0 : gainPercentNative,
-      isCash: false,
-      quoteAsOf: quote.asOf,
-      quoteStale: quote.stale,
-    }
-  })
-
-  const cashPositionNZD = calculateCashBalanceNZD(trades)
+// User portfolios share the calculation and market quotes, never the cached public holdings.
+export async function getCurrentPortfolioForTrades(
+  records: TradeRecord[],
+  minimumShares?: number
+): Promise<CurrentPortfolioData> {
+  const trades = sortTradesInLedgerOrder(records)
+  const { holdings, exitedPositions } = calculatePortfolioData(trades, minimumShares)
+  const start = new Date(trades[0]?.date ?? Date.now())
+  const end = new Date()
+  const [{ values, quotes }, vtPrices, historicalRates] = await Promise.all([
+    getCurrentValuations(holdings, true),
+    getHistoricalPrices('VT', start, end),
+    getHistoricalRatesToNZD(['USD'], trades, start, end),
+  ])
+  const exchangeRate = 1 / quotes.get('NZDUSD=X')!.price
+  const vtPrice = quotes.get('VT')!.price
+  const quotesAsOf = values.map(h => h.quoteAsOf).sort()[0] ?? null
+  const enrichedHoldings: CurrentPortfolioData['holdings'] = values
+  const flows = calculateCapitalFlows(trades, historicalRates, vtPrices)
+  const {
+    cash: cashPositionNZD,
+    costBasis: currentCostBasis,
+    vtShares,
+  } = flows.get(trades[trades.length - 1]?.date) ?? { cash: 0, costBasis: 0, vtShares: 0 }
   if (cashPositionNZD > 0.01) {
     enrichedHoldings.push({
       symbol: CASH_SYMBOL,
       name: CASH_NAME,
       shares: cashPositionNZD,
       currentPrice: 1,
+      avgPriceInstrument: 1,
       currentValueNZD: cashPositionNZD,
       costBasisNZD: cashPositionNZD,
       gainNZD: 0,
@@ -450,10 +155,7 @@ async function calculateCurrentPortfolioData(): Promise<CurrentPortfolioData> {
   })
   enrichedHoldings.sort((a, b) => b.allocation - a.allocation)
 
-  // Calculate contributed capital and the VT benchmark using the same cash ledger.
-  const { sp500Shares, currentCostBasis } = await calculateSP500Benchmark(trades, exchangeRate)
-  const sp500ValueUSD = sp500Shares * benchmarkQuote.price
-  const sp500Value = sp500ValueUSD * exchangeRate
+  const sp500Value = vtShares * vtPrice * exchangeRate
   const totalGain = totalValue - currentCostBasis
   const totalGainPercent = currentCostBasis > 0 ? (totalGain / currentCostBasis) * 100 : 0
   const sp500GainNZD = sp500Value - currentCostBasis
@@ -476,8 +178,12 @@ async function calculateCurrentPortfolioData(): Promise<CurrentPortfolioData> {
     },
     lastUpdated: new Date().toISOString(),
     quotesAsOf,
-    quotesStale: valuationQuotes.some(quote => quote.stale) || benchmarkQuote.stale || fxQuote.stale,
+    quotesStale: [...quotes.values()].some(quote => quote.stale),
   }
+}
+
+async function calculateCurrentPortfolioData() {
+  return getCurrentPortfolioForTrades(await getPublicPortfolioTrades())
 }
 
 /**
@@ -567,9 +273,9 @@ export async function invalidatePortfolioCaches(): Promise<void> {
 
   // Invalidate Next.js cache tags
   try {
-    revalidateTag(CACHE_TAGS.PORTFOLIO_COMPOSITIONS)
-    revalidateTag(CACHE_TAGS.TRADE_DATA)
-    revalidateTag(CACHE_TAGS.PORTFOLIO_HISTORY)
+    revalidateTag(CACHE_TAGS.PORTFOLIO_COMPOSITIONS, { expire: 0 })
+    revalidateTag(CACHE_TAGS.TRADE_DATA, { expire: 0 })
+    revalidateTag(CACHE_TAGS.PORTFOLIO_HISTORY, { expire: 0 })
     logger.info('Next.js cache tags invalidated')
   } catch (error) {
     logger.error('Error invalidating Next.js cache tags:', error)
