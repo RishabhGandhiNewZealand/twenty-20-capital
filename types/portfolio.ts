@@ -24,6 +24,7 @@ export interface PortfolioHolding {
   name: string
   totalShares: number
   avgPriceNZD: number
+  avgPriceInstrument: number
   avgPriceUSD?: number // Only for USD stocks
   allocation: number
   currentValueNZD?: number // Calculated with current prices
@@ -64,8 +65,9 @@ export interface CurrentPortfolioHolding {
   allocation: number
   currency: string
   avgPriceUSD?: number
-  gainNative?: number
-  gainPercentNative?: number
+  avgPriceInstrument: number
+  gainNative: number
+  gainPercentNative: number
   isCash: boolean
   quoteAsOf: string | null
   quoteStale: boolean

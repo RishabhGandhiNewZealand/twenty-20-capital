@@ -32,15 +32,26 @@ export function getTradeValueNZD(trade: TradeRecord): number {
     return Math.abs(storedValue)
   }
 
+  return calculateTradeValueNZD(trade)
+}
+
+/** exchRate is units of the instrument currency per NZD, including for AUD and CAD. */
+export function calculateTradeValueNZD(trade: TradeRecord): number {
   const quantity = Math.abs(Number(trade.qty) || 0)
   const price = Math.abs(Number(trade.price) || 0)
-  const tradeExchangeRate = Number(trade.exchRate)
-  const usdToNzd = tradeExchangeRate > 0 ? 1 / tradeExchangeRate : FALLBACK_USD_TO_NZD_RATE
-  const instrumentRate = trade.instrumentCurrency === 'USD' ? usdToNzd : 1
-  const grossValueNZD = quantity * price * instrumentRate
+  const toNZD = (amount: number, currency: string) => {
+    if (!amount || currency === 'NZD') return amount
+    if (currency !== trade.instrumentCurrency && trade.instrumentCurrency !== 'NZD') {
+      throw new Error('Brokerage needs its own exchange rate or an NZD amount')
+    }
+    if (Number.isFinite(trade.exchRate) && trade.exchRate > 0) return amount / trade.exchRate
+    if (currency === 'USD') return amount * FALLBACK_USD_TO_NZD_RATE
+    throw new Error(`Missing NZD exchange rate for ${currency}`)
+  }
+  const grossValueNZD = toNZD(quantity * price, trade.instrumentCurrency)
 
   const brokerage = Math.abs(Number(trade.brokerage) || 0)
-  const brokerageNZD = brokerage * (trade.brokerageCurrency === 'USD' ? usdToNzd : 1)
+  const brokerageNZD = toNZD(brokerage, trade.brokerageCurrency)
 
   return trade.type === 'Sell'
     ? Math.max(0, grossValueNZD - brokerageNZD)

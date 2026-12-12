@@ -9,6 +9,7 @@ test('polls during exchange hours across daylight saving changes and skips weeke
   assert.equal(shouldRefreshPortfolioQuotes(new Date('2026-12-08T15:00:00Z')), true)
   assert.equal(shouldRefreshPortfolioQuotes(new Date('2026-07-07T14:00:00Z')), true)
   assert.equal(shouldRefreshPortfolioQuotes(new Date('2026-12-08T22:00:00Z')), true)
+  assert.equal(shouldRefreshPortfolioQuotes(new Date('2026-12-08T05:10:00Z')), true)
   assert.equal(shouldRefreshPortfolioQuotes(new Date('2026-12-12T15:00:00Z')), false)
   assert.equal(shouldRefreshPortfolioQuotes(new Date('2026-12-08T10:00:00Z')), false)
 })

@@ -41,6 +41,10 @@ export default function HomePage() {
         <Card className="border-blue-100 mb-6 sm:mb-8">
           <CardHeader className="px-4 sm:px-6">
             <CardTitle className="text-gray-900 text-lg sm:text-xl">Portfolio Holdings</CardTitle>
+            <p className="text-sm text-gray-500">
+              Foreign cost per share is the average purchase price before brokerage.
+              NZD gains include brokerage and currency movements.
+            </p>
           </CardHeader>
           <CardContent className="px-0 sm:px-6">
             {loading ? (
@@ -109,11 +113,7 @@ export default function HomePage() {
                             {holding.isCash
                               ? '—'
                               : formatCurrencyWithDecimals(
-                                  holding.currency === 'NZD'
-                                    ? holding.costBasisNZD / holding.shares
-                                    : holding.costBasisNZD /
-                                        holding.shares /
-                                        (summary?.exchangeRate || 1),
+                                  holding.avgPriceInstrument,
                                   holding.currency
                                 )}
                           </td>
@@ -270,11 +270,7 @@ export default function HomePage() {
                             {holding.isCash
                               ? `${holding.allocation.toFixed(1)}%`
                               : formatCurrencyWithDecimals(
-                                  holding.currency === 'NZD'
-                                    ? holding.costBasisNZD / holding.shares
-                                    : holding.costBasisNZD /
-                                        holding.shares /
-                                        (summary?.exchangeRate || 1),
+                                  holding.avgPriceInstrument,
                                   holding.currency
                                 )}
                           </div>

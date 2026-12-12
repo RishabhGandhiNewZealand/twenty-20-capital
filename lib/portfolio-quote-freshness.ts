@@ -2,6 +2,7 @@ export const PORTFOLIO_QUOTE_REFRESH_SECONDS = 300
 
 const markets = [
   { timeZone: 'America/New_York', opens: 9 * 60 + 30, refreshUntil: 16 * 60 + 30 },
+  { timeZone: 'Australia/Sydney', opens: 10 * 60, refreshUntil: 16 * 60 + 30 },
   { timeZone: 'Pacific/Auckland', opens: 10 * 60, refreshUntil: 17 * 60 + 30 },
 ].map(({ timeZone, ...session }) => ({
   ...session,

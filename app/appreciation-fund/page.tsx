@@ -55,6 +55,10 @@ export default function HomePage() {
         <Card className="border-blue-100 mb-6 sm:mb-8">
           <CardHeader className="px-4 sm:px-6">
             <CardTitle className="text-gray-900 text-lg sm:text-xl">Portfolio Holdings</CardTitle>
+            <p className="text-sm text-gray-500">
+              Foreign share prices and gains use the listing currency and exclude brokerage.
+              NZD totals include brokerage and currency movements.
+            </p>
           </CardHeader>
           <CardContent className="px-0 sm:px-6">
             {loading ? (
@@ -122,16 +126,7 @@ export default function HomePage() {
                             {holding.isCash
                               ? '—'
                               : formatCurrencyWithDecimals(
-                                  holding.currency === 'NZD'
-                                    ? holding.shares > 0
-                                      ? holding.costBasisNZD / holding.shares
-                                      : 0
-                                    : (holding.avgPriceUSD ??
-                                        (holding.shares > 0
-                                          ? holding.costBasisNZD /
-                                            holding.shares /
-                                            (summary?.exchangeRate || 1)
-                                          : 0)),
+                                  holding.avgPriceInstrument,
                                   holding.currency
                                 )}
                           </td>
@@ -144,22 +139,19 @@ export default function HomePage() {
                             ) : (
                               <div
                                 className={
-                                  (holding.gainNative ?? holding.gainNZD) >= 0
+                                  holding.gainNative >= 0
                                     ? 'text-green-600'
                                     : 'text-red-600'
                                 }
                               >
                                 {maskCurrency(
-                                  holding.gainNative ?? holding.gainNZD,
+                                  holding.gainNative,
                                   isAnonymized,
-                                  holding.gainNative ? holding.currency : 'NZD'
+                                  holding.currency
                                 )}
                                 <span className="text-xs ml-1">
                                   (
-                                  {(isNaN(holding.gainPercentNative ?? holding.gainPercent)
-                                    ? 0
-                                    : (holding.gainPercentNative ?? holding.gainPercent)
-                                  ).toFixed(1)}
+                                  {holding.gainPercentNative.toFixed(1)}
                                   %)
                                 </span>
                               </div>
@@ -251,35 +243,32 @@ export default function HomePage() {
                       ) : (
                         <div
                           className={`text-center py-3 mb-3 rounded-lg ${
-                            (holding.gainNative ?? holding.gainNZD) >= 0
+                            holding.gainNative >= 0
                               ? 'bg-green-50'
                               : 'bg-red-50'
                           }`}
                         >
                           <div
                             className={`text-2xl font-bold ${
-                              (holding.gainNative ?? holding.gainNZD) >= 0
+                              holding.gainNative >= 0
                                 ? 'text-green-600'
                                 : 'text-red-600'
                             }`}
                           >
-                            {(isNaN(holding.gainPercentNative ?? holding.gainPercent)
-                              ? 0
-                              : (holding.gainPercentNative ?? holding.gainPercent)
-                            ).toFixed(1)}
+                            {holding.gainPercentNative.toFixed(1)}
                             %
                           </div>
                           <div
                             className={`text-sm font-medium ${
-                              (holding.gainNative ?? holding.gainNZD) >= 0
+                              holding.gainNative >= 0
                                 ? 'text-green-600'
                                 : 'text-red-600'
                             }`}
                           >
                             {maskCurrency(
-                              holding.gainNative ?? holding.gainNZD,
+                              holding.gainNative,
                               isAnonymized,
-                              holding.gainNative ? holding.currency : 'NZD'
+                              holding.currency
                             )}
                           </div>
                         </div>
@@ -319,16 +308,7 @@ export default function HomePage() {
                             {holding.isCash
                               ? `${holding.allocation.toFixed(1)}%`
                               : formatCurrencyWithDecimals(
-                                  holding.currency === 'NZD'
-                                    ? holding.shares > 0
-                                      ? holding.costBasisNZD / holding.shares
-                                      : 0
-                                    : (holding.avgPriceUSD ??
-                                        (holding.shares > 0
-                                          ? holding.costBasisNZD /
-                                            holding.shares /
-                                            (summary?.exchangeRate || 1)
-                                          : 0)),
+                                  holding.avgPriceInstrument,
                                   holding.currency
                                 )}
                           </div>

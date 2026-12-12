@@ -1,5 +1,6 @@
 'use client'
 
+import type { CurrentPortfolioHolding, ExitedPosition } from '@/types/portfolio'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DollarSign, TrendingUp, ChartLine, Loader2, User } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -37,21 +38,6 @@ interface Props {
   adminEmail: string
 }
 
-interface CurrentHolding {
-  symbol: string
-  name: string
-  shares: number
-  currentPrice: number
-  currentValueNZD: number
-  costBasisNZD: number
-  gainNZD: number
-  gainPercent: number
-  allocation: number
-  currency: string
-  avgPriceInstrument?: number
-  isCash?: boolean
-}
-
 interface PortfolioSummary {
   totalValueNZD: number
   totalCostBasisNZD: number
@@ -62,19 +48,6 @@ interface PortfolioSummary {
   sp500GainNZD: number
   sp500GainPercent: number
   exchangeRate: number
-}
-
-interface ExitedPosition {
-  symbol: string
-  name: string
-  instrumentCurrency: string
-  marketCode: string
-  entryDate: string
-  exitDate: string
-  totalInvestedNZD: number
-  totalReturnNZD: number
-  profitLossNZD: number
-  profitLossPercentage: number
 }
 
 function createPortfolioStats(
@@ -117,7 +90,7 @@ export default function MyPortfolioClient({ adminEmail }: Props) {
   )
   const { isAnonymized, setAnonymized } = useAnonymization()
 
-  const [holdings, setHoldings] = useState<CurrentHolding[]>([])
+  const [holdings, setHoldings] = useState<CurrentPortfolioHolding[]>([])
   const [exitedPositions, setExitedPositions] = useState<ExitedPosition[]>([])
   const [summary, setSummary] = useState<PortfolioSummary | null>(null)
   const [loading, setLoading] = useState(true)
@@ -297,6 +270,10 @@ export default function MyPortfolioClient({ adminEmail }: Props) {
         <Card className="border-blue-100 mb-6 sm:mb-8">
           <CardHeader className="px-4 sm:px-6">
             <CardTitle className="text-gray-900 text-lg sm:text-xl">Portfolio Holdings</CardTitle>
+            <p className="text-sm text-gray-500">
+              Foreign cost per share is the average purchase price before brokerage.
+              NZD gains include brokerage and currency movements.
+            </p>
           </CardHeader>
           <CardContent className="px-0 sm:px-6">
             {loading ? (
@@ -359,7 +336,7 @@ export default function MyPortfolioClient({ adminEmail }: Props) {
                             {holding.isCash
                               ? '—'
                               : formatCurrencyWithDecimals(
-                                  holding.avgPriceInstrument ?? 0,
+                                  holding.avgPriceInstrument,
                                   holding.currency
                                 )}
                           </td>
@@ -511,7 +488,7 @@ export default function MyPortfolioClient({ adminEmail }: Props) {
                             {holding.isCash
                               ? `${holding.allocation.toFixed(1)}%`
                               : formatCurrencyWithDecimals(
-                                  holding.avgPriceInstrument ?? 0,
+                                  holding.avgPriceInstrument,
                                   holding.currency
                                 )}
                           </div>
